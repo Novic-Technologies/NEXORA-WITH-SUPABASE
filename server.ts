@@ -218,8 +218,13 @@ async function startServer() {
   }, 5000);
 
   if (process.env.NODE_ENV !== 'production') {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: !hmrDisabled,
+        ws: { server, path: '/vite-hmr' },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

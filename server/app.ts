@@ -140,14 +140,18 @@ const MASTER_CONTROLLER_EMAIL = (
   .trim()
   .toLowerCase();
 
-function isSystemOwnerEmail(email?: string): boolean {
+function isSystemOwnerEmail(email?: string, db?: DatabaseState): boolean {
   if (!email) return false;
-  const clean = email.trim().toLowerCase();
-  return (
-    clean === MASTER_CONTROLLER_EMAIL ||
-    clean === 'novictechnologies@gmail.com' ||
-    clean.startsWith('novictechnologies')
-  );
+  const normalized = email.trim().toLowerCase();
+  if (MASTER_CONTROLLER_EMAIL && normalized === MASTER_CONTROLLER_EMAIL) {
+    return true;
+  }
+  if (db) {
+    return db.investors.some(
+      (u) => u.role === 'master_admin' && u.email.trim().toLowerCase() === normalized
+    );
+  }
+  return false;
 }
 
 function isSystemOwner(investor?: Pick<StoredInvestor, 'role' | 'email'> | null): boolean {
@@ -292,15 +296,28 @@ function extractToken(req: Request): { token: string | null; viaCookie: boolean 
   return { token: null, viaCookie: false };
 }
 
+function isCrossSiteContext(req: Request): boolean {
+  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  return dest === 'iframe' || site === 'cross-site';
+}
+
 function setSessionCookie(req: Request, res: Response, token: string): void {
   const proto = req.headers['x-forwarded-proto'];
   const isHttps = req.secure || proto === 'https';
   const maxAgeSec = 7 * 24 * 60 * 60;
   if (isHttps) {
-    res.setHeader(
-      'Set-Cookie',
-      `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
+    if (isCrossSiteContext(req)) {
+      res.setHeader(
+        'Set-Cookie',
+        `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+      );
+    } else {
+      res.setHeader(
+        'Set-Cookie',
+        `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=Lax`
+      );
+    }
   } else {
     res.setHeader(
       'Set-Cookie',
@@ -313,10 +330,17 @@ function clearSessionCookie(req: Request, res: Response): void {
   const proto = req.headers['x-forwarded-proto'];
   const isHttps = req.secure || proto === 'https';
   if (isHttps) {
-    res.setHeader(
-      'Set-Cookie',
-      `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
+    if (isCrossSiteContext(req)) {
+      res.setHeader(
+        'Set-Cookie',
+        `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+      );
+    } else {
+      res.setHeader(
+        'Set-Cookie',
+        `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`
+      );
+    }
   } else {
     res.setHeader(
       'Set-Cookie',
@@ -366,8 +390,15 @@ function syncEnvMasterAdmin(): void {
 
   const db = loadDatabase();
   const existing = db.investors.find((inv) => inv.email === envEmail);
-  const { hash, salt } = hashPassword(envPassword);
   if (existing) {
+    const alreadySynced =
+      existing.role === 'master_admin' &&
+      existing.accountStatus === 'active' &&
+      existing.kycStatus === 'verified' &&
+      verifyPassword(envPassword, existing.passwordHash, existing.passwordSalt);
+    if (alreadySynced) return;
+
+    const { hash, salt } = hashPassword(envPassword);
     existing.role = 'master_admin';
     existing.department = existing.department || 'Executive Operations';
     existing.accountStatus = 'active';
@@ -376,18 +407,18 @@ function syncEnvMasterAdmin(): void {
     existing.passwordSalt = salt;
     saveDatabase(db);
   } else {
+    const { hash, salt } = hashPassword(envPassword);
     const usedCodes = new Set(db.investors.map((i) => i.referralCode));
     db.investors.unshift({
       id: `inv_ops_${crypto.randomUUID().slice(0, 8)}`,
       role: 'master_admin',
       department: 'Executive Operations',
       accountStatus: 'active',
-      fullName: 'Nexora Operations Director',
+      fullName: 'Corporate Operations Director',
       email: envEmail,
-      phone: '+41 44 580 1200',
+      phone: '',
       companyName: 'Nexora AI Corporate Operations',
-      country: 'Switzerland',
-      city: 'Zurich',
+      country: 'Global',
       investorType: 'Institutional Fund',
       kycStatus: 'verified',
       walletBalance: 0,
@@ -434,12 +465,14 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
 
   const investorId = verifySessionToken(token);
   if (!investorId) {
+    clearSessionCookie(req, res);
     res.status(401).json({ error: 'Session expired. Please sign in again.' });
     return;
   }
   const db = loadDatabase();
   const found = db.investors.find((inv) => inv.id === investorId);
   if (!found) {
+    clearSessionCookie(req, res);
     res.status(401).json({ error: 'Account not found.' });
     return;
   }
@@ -478,7 +511,9 @@ function requireMasterAdmin(
 }
 
 function buildReferralSummary(db: DatabaseState, investor: StoredInvestor) {
-  const team = db.investors.filter((u) => u.referredByUserId === investor.id);
+  const team = db.investors.filter(
+    (u) => u.referredByUserId === investor.id && !isSystemOwner(u)
+  );
   const teamMembers: TeamMemberSummary[] = team.map((member) => {
     const memberRentals = db.rentals.filter((r) => r.investorId === member.id);
     const activeCount = memberRentals
@@ -645,7 +680,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         activeHubs: db.siteConfig.activeHubsCount,
         dailyRateRange: `${minRate.toFixed(2)}%–${maxRate.toFixed(2)}%`,
         supportedCoins: db.cryptoCoins.length,
-        verifiedInvestors: db.investors.filter((i) => i.kycStatus === 'verified').length,
+        verifiedInvestors: db.investors.filter(
+          (i) => !isSystemOwner(i) && i.kycStatus === 'verified'
+        ).length,
       },
       featuredRobots,
       dispatches: db.dispatches,
@@ -695,10 +732,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       accountStatus: 'active',
       fullName,
       email,
-      phone: phone || '+41 44 580 1200',
+      phone: phone || '',
       companyName: 'Nexora AI Corporate Operations',
-      country: country || 'Switzerland',
-      city: 'Zurich',
+      country: country || 'Global',
       avatarUrl,
       investorType: 'Institutional Fund',
       kycStatus: 'verified',
@@ -912,21 +948,30 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
 
     const db = loadDatabase();
     const matched = db.investors.find((inv) => inv.email === email);
-    const ticket: PasswordResetRequest = {
-      id: `pwr_${crypto.randomUUID().slice(0, 10)}`,
-      email,
-      investorId: matched?.id,
-      investorName: matched?.fullName,
-      note: note || undefined,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-    db.passwordResetRequests.unshift(ticket);
-    if (db.passwordResetRequests.length > 200) {
-      db.passwordResetRequests = db.passwordResetRequests.slice(0, 200);
-    }
-
     if (matched) {
+      const existingPending = db.passwordResetRequests.find(
+        (r) =>
+          r.status === 'pending' &&
+          (r.investorId === matched.id || r.email.toLowerCase() === email)
+      );
+      if (!existingPending) {
+        const ticket: PasswordResetRequest = {
+          id: `pwr_${crypto.randomUUID().slice(0, 10)}`,
+          email,
+          investorId: matched.id,
+          investorName: matched.fullName,
+          note: note || undefined,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        };
+        db.passwordResetRequests.unshift(ticket);
+        if (db.passwordResetRequests.length > 200) {
+          db.passwordResetRequests = db.passwordResetRequests.slice(0, 200);
+        }
+      } else if (note) {
+        existingPending.note = note;
+      }
+
       notifyUser(db, {
         userId: matched.id,
         title: 'Password Recovery Logged — Technical Dept',
@@ -935,19 +980,19 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         category: 'system',
         actionScreen: 'account',
       });
-    }
 
-    saveDatabase(db);
-    const isOwnerTicket = (matched && isSystemOwner(matched)) || isSystemOwnerEmail(email);
-    sendToVisibleStaff(
-      db,
-      matched ?? null,
-      {
-        type: 'admin:queue_updated',
-        notification: `Technical Dept: New password reset ticket for ${email}`,
-      },
-      isOwnerTicket
-    );
+      saveDatabase(db);
+      const isOwnerTicket = isSystemOwner(matched) || isSystemOwnerEmail(email, db);
+      sendToVisibleStaff(
+        db,
+        matched,
+        {
+          type: 'admin:queue_updated',
+          notification: `Technical Dept: New password reset ticket for ${email}`,
+        },
+        isOwnerTicket
+      );
+    }
 
     res.status(201).json({
       ok: true,
@@ -1818,7 +1863,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       const pendingWithdrawals = pendingTransactions.filter((t) => t.type === 'withdraw');
 
       const visiblePwRequests = db.passwordResetRequests.filter((pwReq) => {
-        if (!actorIsOwner && isSystemOwnerEmail(pwReq.email)) {
+        if (!actorIsOwner && isSystemOwnerEmail(pwReq.email, db)) {
           return false;
         }
         const matched = db.investors.find(
@@ -1847,6 +1892,17 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         .filter((r) => visibleIds.has(r.investorId))
         .map(enrichRental);
 
+      const ownerIds = new Set(
+        db.investors.filter((u) => isSystemOwner(u)).map((u) => u.id)
+      );
+      const sanitizedUsers = visibleUsers.map((u) => {
+        const clean = sanitizeInvestor(u);
+        if (!actorIsOwner && clean.createdByUserId && ownerIds.has(clean.createdByUserId)) {
+          clean.createdByUserId = 'corporate_ops';
+        }
+        return clean;
+      });
+
       res.json({
         summary: {
           totalUsers: visibleUsers.length,
@@ -1870,7 +1926,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
               .toFixed(2)
           ),
         },
-        users: visibleUsers.map(sanitizeInvestor),
+        users: sanitizedUsers,
         pendingTransactions,
         allTransactions: visibleTransactions.slice(0, 120),
         passwordResetRequests: visiblePwRequests.slice(0, 100),
@@ -2049,6 +2105,16 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     requireAuth,
     requireStaff,
     (req: AuthenticatedRequest, res: Response) => {
+      if (
+        roleRank(req.investor!.role) < 3 &&
+        req.investor!.department !== 'Finance Department'
+      ) {
+        res.status(403).json({
+          error: 'Finance Department or Department Officer clearance is required to review transfers.',
+        });
+        return;
+      }
+
       const body = req.body as Record<string, unknown>;
       const action = body.action === 'approve' ? 'approve' : body.action === 'reject' ? 'reject' : null;
       const adminNote = typeof body.adminNote === 'string' ? body.adminNote.trim().slice(0, 240) : '';
@@ -2258,7 +2324,10 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       target.kycStatus = action === 'approve' ? 'verified' : 'rejected';
       if (target.verification) {
         target.verification.reviewedAt = new Date().toISOString();
-        target.verification.reviewedBy = 'Nexora Compliance Department';
+        target.verification.reviewedBy =
+          req.investor!.department && !isSystemOwner(req.investor!)
+            ? `Nexora ${req.investor!.department}`
+            : 'Nexora Compliance Department';
         target.verification.reviewNote = reviewNote || undefined;
       }
 
@@ -2308,8 +2377,11 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
-      const phone = typeof body.phone === 'string' ? body.phone.trim() : '+41 44 580 00 00';
-      const country = typeof body.country === 'string' ? body.country.trim() : 'Switzerland';
+      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const country =
+        typeof body.country === 'string' && body.country.trim()
+          ? body.country.trim()
+          : 'Global';
       const companyName =
         typeof body.companyName === 'string' ? body.companyName.trim() : 'Personal Portfolio';
       const role = typeof body.role === 'string' ? (body.role.trim() as UserRole) : 'investor';
@@ -2344,6 +2416,10 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       }
 
       const db = loadDatabase();
+      if (!isSystemOwner(actor) && isSystemOwnerEmail(email, db)) {
+        res.status(403).json({ error: 'This email address cannot be provisioned.' });
+        return;
+      }
       if (db.investors.some((u) => u.email === email)) {
         res.status(409).json({ error: 'An account with this email already exists.' });
         return;
@@ -2371,7 +2447,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         referralCode: generateReferralCode(fullName, usedCodes),
         referralBonusEarned: 0,
         hasApprovedDeposit: walletBalance > 0,
-        createdByUserId: actor.id,
+        createdByUserId: isSystemOwner(actor) ? 'corporate_ops' : actor.id,
         createdAt: new Date().toISOString(),
         passwordHash: hash,
         passwordSalt: salt,
@@ -2618,7 +2694,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         res.status(404).json({ error: 'Password request not found.' });
         return;
       }
-      if (!isSystemOwner(actor) && isSystemOwnerEmail(ticket.email)) {
+      if (!isSystemOwner(actor) && isSystemOwnerEmail(ticket.email, db)) {
         res.status(404).json({ error: 'Password request not found.' });
         return;
       }
@@ -3122,6 +3198,12 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     requireAuth,
     requireStaff,
     async (req: AuthenticatedRequest, res: Response) => {
+      if (roleRank(req.investor!.role) < 3) {
+        res.status(403).json({
+          error: 'Department Officer or Executive Operations authorization is required to publish dispatches.',
+        });
+        return;
+      }
       const body = req.body as Record<string, unknown>;
       const category = typeof body.category === 'string' ? body.category.trim() : 'Deployment';
       const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -3160,8 +3242,14 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   app.patch(
     '/api/admin/dispatches/:id',
     requireAuth,
-    requireMasterAdmin,
+    requireStaff,
     async (req: AuthenticatedRequest, res: Response) => {
+      if (roleRank(req.investor!.role) < 3) {
+        res.status(403).json({
+          error: 'Department Officer or Executive Operations authorization is required to edit dispatches.',
+        });
+        return;
+      }
       const body = req.body as Record<string, unknown>;
       const db = loadDatabase();
       const dispatch = db.dispatches.find((d) => d.id === req.params.id);
@@ -3242,8 +3330,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       }
 
       saveDatabase(db);
+      const rentalOwner = db.investors.find((u) => u.id === rental.investorId) || null;
       sendToUser(rental.investorId, { type: 'rentals:refresh' });
-      broadcastToStaff({ type: 'admin:queue_updated' });
+      sendToVisibleStaff(db, rentalOwner, { type: 'admin:queue_updated' });
       res.json({ rental: enrichRental(rental) });
     }
   );
@@ -3265,13 +3354,14 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         robot.availableUnits += removed.quantity;
       }
       saveDatabase(db);
+      const rentalOwner = db.investors.find((u) => u.id === removed.investorId) || null;
       sendToUser(removed.investorId, { type: 'rentals:refresh' });
       broadcastAll({
         type: 'fleet:updated',
         robots: db.robots,
         minDepositUsd: getMinActiveFleetPrice(db),
       });
-      broadcastToStaff({ type: 'admin:queue_updated' });
+      sendToVisibleStaff(db, rentalOwner, { type: 'admin:queue_updated' });
       res.json({ ok: true });
     }
   );
@@ -3288,9 +3378,10 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         res.status(404).json({ error: 'Transaction not found.' });
         return;
       }
-      db.transactions.splice(idx, 1);
+      const [removedTx] = db.transactions.splice(idx, 1);
       saveDatabase(db);
-      broadcastToStaff({ type: 'admin:queue_updated' });
+      const txOwner = db.investors.find((u) => u.id === removedTx.investorId) || null;
+      sendToVisibleStaff(db, txOwner, { type: 'admin:queue_updated' });
       res.json({ ok: true });
     }
   );

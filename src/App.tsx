@@ -29,6 +29,7 @@ import { ReferralsView } from './components/ReferralsView.tsx';
 import { SupportView } from './components/SupportView.tsx';
 import { VerificationView } from './components/VerificationView.tsx';
 import {
+  ApiError,
   fetchAdminOverview,
   fetchCurrentInvestor,
   fetchNotifications,
@@ -42,6 +43,8 @@ import {
   logoutInvestor,
   markAllNotificationsRead,
   markNotificationRead,
+  setAuthToken,
+  setUnauthorizedHandler,
   type OverviewResponse,
 } from './lib/api.ts';
 import { useTheme } from './lib/useTheme.ts';
@@ -97,7 +100,7 @@ export default function App() {
   const [showQuickSheet, setShowQuickSheet] = useState(false);
 
   const [investor, setInvestor] = useState<InvestorProfile | null>(null);
-  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(getAuthToken()));
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [robots, setRobots] = useState<RobotMachine[]>([]);
   const [rentals, setRentals] = useState<EnrichedMachineRental[]>([]);
@@ -171,6 +174,12 @@ export default function App() {
       setReferralSummary(refRes);
       setSupportTickets(supportRes.tickets);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthToken(null);
+        setInvestor(null);
+        setGlobalError(null);
+        return;
+      }
       if (!silent) {
         setGlobalError(
           err instanceof Error ? err.message : 'Unable to refresh app data.'
@@ -410,6 +419,27 @@ export default function App() {
   useEffect(() => {
     unmountedRef.current = false;
 
+    setUnauthorizedHandler((msg) => {
+      if (unmountedRef.current || !investorRef.current) return;
+      setAuthToken(null);
+      setInvestor(null);
+      setRentals([]);
+      setTransactions([]);
+      setNotifications([]);
+      setUnreadNotifications(0);
+      setReferralSummary(null);
+      setSupportTickets([]);
+      setAdminData(null);
+      setAuthInitialMode('signin');
+      setScreen((curr) => {
+        if (curr !== 'auth' && curr !== 'home' && curr !== 'rent' && curr !== 'news') {
+          setPendingScreen(curr);
+        }
+        return 'auth';
+      });
+      showToast(msg || 'Session expired. Please sign in again.');
+    });
+
     const handleVisibility = () => {
       if (
         pollingModeRef.current &&
@@ -441,32 +471,31 @@ export default function App() {
       .then((res) => setRobots(res.robots))
       .catch(() => {});
 
-    if (getAuthToken()) {
-      fetchCurrentInvestor()
-        .then((res) => {
-          setInvestor(res.investor);
-          setAuthChecking(false);
-          void loadWorkspaceData();
-          if (
-            res.investor.role === 'master_admin' ||
-            res.investor.role === 'admin' ||
-            res.investor.role === 'moderator'
-          ) {
-            fetchAdminOverview()
-              .then((d) => setAdminData(d))
-              .catch(() => {});
-          }
-        })
-        .catch(() => {
-          setInvestor(null);
-          setAuthChecking(false);
-        });
-    } else {
-      setAuthChecking(false);
-    }
+    fetchCurrentInvestor()
+      .then((res) => {
+        if (unmountedRef.current) return;
+        setInvestor(res.investor);
+        setAuthChecking(false);
+        void loadWorkspaceData();
+        if (
+          res.investor.role === 'master_admin' ||
+          res.investor.role === 'admin' ||
+          res.investor.role === 'moderator'
+        ) {
+          fetchAdminOverview()
+            .then((d) => setAdminData(d))
+            .catch(() => {});
+        }
+      })
+      .catch(() => {
+        if (unmountedRef.current) return;
+        setInvestor(null);
+        setAuthChecking(false);
+      });
 
     return () => {
       unmountedRef.current = true;
+      setUnauthorizedHandler(null);
       document.removeEventListener('visibilitychange', handleVisibility);
       stopPolling();
       if (wsReconnectTimerRef.current !== null) {
@@ -475,7 +504,7 @@ export default function App() {
       }
       wsRef.current?.close();
     };
-  }, [connectWebSocket, loadWorkspaceData, refreshSystemData, startPolling, stopPolling]);
+  }, [connectWebSocket, loadWorkspaceData, refreshSystemData, showToast, startPolling, stopPolling]);
 
   useEffect(() => {
     if (!showQuickSheet) return;

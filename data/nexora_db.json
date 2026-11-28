@@ -1,16 +1,15 @@
 {
   "investors": [
     {
-      "id": "inv_ops_1232c870",
+      "id": "inv_ops_c6785fba",
       "role": "master_admin",
       "department": "Executive Operations",
       "accountStatus": "active",
-      "fullName": "Nexora Operations Director",
+      "fullName": "Corporate Operations Director",
       "email": "novictechnologies@gmail.com",
-      "phone": "+41 44 580 1200",
+      "phone": "",
       "companyName": "Nexora AI Corporate Operations",
-      "country": "Switzerland",
-      "city": "Zurich",
+      "country": "Global",
       "investorType": "Institutional Fund",
       "kycStatus": "verified",
       "walletBalance": 0,
@@ -18,12 +17,12 @@
       "totalDeposited": 0,
       "totalWithdrawn": 0,
       "totalYieldCollected": 0,
-      "referralCode": "NX-NEX875",
+      "referralCode": "NX-NEX409",
       "referralBonusEarned": 0,
       "hasApprovedDeposit": false,
-      "createdAt": "2026-11-27T08:02:42.956Z",
-      "passwordHash": "c603cd6d633d2c67198cbf9ac362e368b98e7384d1212136ba92b230728f80d9c8c8871a01e026568041015a1970600bd8043a09fb2eeba6b91245935bdf2339",
-      "passwordSalt": "a6429bdb9d16b7db5cf6d9d415728068"
+      "createdAt": "2026-11-28T10:39:52.217Z",
+      "passwordHash": "2d667cb9db72bc1840b613fdd6da5d873e242ad967d7a71fafcb5d1dd7981c07a87049fe3f9a948220930ebd2057d0fbe5032762728c6ea006a8825e02bdac6a",
+      "passwordSalt": "f190ed39ab26b66c63c9d93138949edb"
     }
   ],
   "robots": [
@@ -2657,47 +2656,29 @@
       "id": "disp-01",
       "category": "Deployment",
       "publishedAt": "Nov 2026",
-      "title": "18 additional Atlas M4 units commissioned in Munich logistics bays",
-      "summary": "Expanded throughput contracts with regional parcel carriers lifted fleet utilization above 96% across Q4.",
+      "title": "114 unique AI robotic fleet units live across global European, Asian & GCC hubs",
+      "summary": "Expanded throughput contracts across Munich, Singapore, Basel, Hamburg, and Tokyo lifted fleet utilization above 96% with dedicated one-to-one hardware allocation across all 114 unique deployed robots.",
       "imageUrl": "/src/assets/images/hero_robotics_floor_1795701351020.jpg"
     },
     {
       "id": "disp-02",
       "category": "Hardware",
       "publishedAt": "Nov 2026",
-      "title": "Kestrel H2 firmware 4.2 cuts bimanual pick cycle latency by 22%",
-      "summary": "Over-the-air embodied neural updates are now live across all Zurich assembly units without halting shift hours.",
+      "title": "Kestrel H2 & Nexus H4 firmware 4.2 cuts pick cycle latency by 22%",
+      "summary": "Over-the-air embodied neural updates are now live across all Zurich and Tokyo humanoid assembly units without halting shift hours.",
       "imageUrl": "/src/assets/images/robot_humanoid_unit_1795701351108.jpg"
     },
     {
       "id": "disp-03",
       "category": "Settlement",
-      "publishedAt": "Oct 2026",
-      "title": "Binance multi-network settlement live across 8 major cryptocurrencies",
-      "summary": "Treasury settlement desk now reviews USDT, USDC, BNB, BTC, ETH, SOL, XRP, and TRX deposits and withdrawals.",
+      "publishedAt": "Nov 2026",
+      "title": "Binance multi-network settlement expanded to 16 global cryptocurrencies",
+      "summary": "Finance Department settlement desk now supports USDT, USDC, FDUSD, SOL, BNB, BTC, ETH, TON, XRP, TRX, LTC, DOGE, ADA, AVAX, POL, and XLM with same-day yield payouts.",
       "imageUrl": "/src/assets/images/robot_logistics_amr_1795701350768.jpg"
     }
   ],
-  "notifications": [
-    {
-      "id": "ntf_7c9ccd94-6b4",
-      "userId": "inv_ops_1232c870",
-      "title": "Withdrawas",
-      "message": "Dear Investor, Withdraws now land your wallet within 12 hours, not 73 hours! Nexora is improving!",
-      "category": "admin",
-      "read": true,
-      "actionScreen": "home",
-      "createdAt": "2026-11-27T08:16:20.590Z"
-    }
-  ],
-  "passwordResetRequests": [
-    {
-      "id": "pwr_2b7b75c7-d",
-      "email": "nobody@example.com",
-      "status": "pending",
-      "createdAt": "2026-11-27T12:23:45.938Z"
-    }
-  ],
+  "notifications": [],
+  "passwordResetRequests": [],
   "supportTickets": [],
   "cryptoCoins": [
     {
@@ -3209,9 +3190,9 @@
     "brandName": "Nexora AI",
     "brandSubtitle": "Robotics Fleet",
     "headquartersAddress": "Technoparkstrasse 1, Tower A, 8005 Zurich, Switzerland",
-    "heroKicker": "6 European Facilities",
+    "heroKicker": "12 Global Robotics Hubs",
     "heroTitle": "Industrial AI Robotics Leasing",
-    "heroDescription": "Select active Nexora AI robots operating in Munich, Zurich, Eindhoven, and Rotterdam. Fund leases via Binance-supported coins with Finance Department settlement oversight.",
+    "heroDescription": "Select from 114 unique Nexora AI robotic units deployed across Europe, Asia, and North America. Fund leases via 16 Binance-supported coins with Finance Department settlement.",
     "heroImageUrl": "/src/assets/images/hero_robotics_floor_1795701351020.jpg",
     "primaryCtaText": "Browse Robots",
     "secondaryCtaText": "How it works",

@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+.nexora_session_secret
+data/.nexora_session_secret

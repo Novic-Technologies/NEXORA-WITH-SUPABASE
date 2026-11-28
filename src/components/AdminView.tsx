@@ -228,6 +228,10 @@ export function AdminView({
 
   const isMaster = currentUser.role === 'master_admin';
   const canManageDownwardUsers = isMaster || currentUser.role === 'admin';
+  const canApproveFinance =
+    isMaster ||
+    currentUser.role === 'admin' ||
+    currentUser.department === 'Finance Department';
   const assignableRoles: UserRole[] = isMaster
     ? ['investor', 'moderator', 'admin']
     : ['investor', 'moderator'];
@@ -295,6 +299,7 @@ export function AdminView({
   }, [previewImg, robotModalOpen, editingUser, pwResetModal, showCreateUser]);
 
   const openEditUser = (u: InvestorProfile) => {
+    clearStatus();
     setEditingUser(u);
     setEditFullName(u.fullName);
     setEditPhone(u.phone);
@@ -311,6 +316,7 @@ export function AdminView({
   };
 
   const openRobotModal = (robot?: RobotMachine) => {
+    clearStatus();
     if (robot) {
       setEditingRobot(robot);
       setRName(robot.name);
@@ -975,7 +981,7 @@ export function AdminView({
                 `Tech & Users (${allUsers.length}${pendingPwRequests.length > 0 ? ` · ${pendingPwRequests.length} PW` : ''})`,
               ],
               ['fleet', 'Fleet Ops'],
-              ['cms', 'Comms & Site'],
+              ...(canManageDownwardUsers ? ([['cms', 'Comms & Site']] as const) : []),
             ] as const
           ).map(([key, label]) => (
             <button
@@ -1019,6 +1025,11 @@ export function AdminView({
           <div className="h-32 rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] animate-pulse" />
         ) : tab === 'transfers' ? (
           <div className="space-y-4">
+            {!canApproveFinance && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 p-3 text-[11px] text-amber-900 dark:text-amber-200">
+                Your Compliance &amp; Support role can inspect pending transfers. Approving or rejecting deposits and withdrawals requires <strong>Finance Department</strong> or <strong>Department Officer</strong> clearance.
+              </div>
+            )}
             {pendingTx.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
@@ -1105,36 +1116,40 @@ export function AdminView({
                       )}
                     </div>
 
-                    <input
-                      type="text"
-                      value={noteById[tx.id] ?? ''}
-                      onChange={(e) =>
-                        setNoteById((prev) => ({ ...prev, [tx.id]: e.target.value }))
-                      }
-                      placeholder="Optional approval note or rejection reason..."
-                      className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
-                    />
+                    {canApproveFinance && (
+                      <>
+                        <input
+                          type="text"
+                          value={noteById[tx.id] ?? ''}
+                          onChange={(e) =>
+                            setNoteById((prev) => ({ ...prev, [tx.id]: e.target.value }))
+                          }
+                          placeholder="Optional approval note or rejection reason..."
+                          className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                        />
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleTxReview(tx.id, 'reject')}
-                        className="h-10 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleTxReview(tx.id, 'approve')}
-                        className="h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Approve</span>
-                      </button>
-                    </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleTxReview(tx.id, 'reject')}
+                            className="h-10 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleTxReview(tx.id, 'approve')}
+                            className="h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Approve</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })
@@ -1610,6 +1625,7 @@ export function AdminView({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  clearStatus();
                                   setPwResetModal({ user: matchedUser, requestId: req.id });
                                   setTechNewPw('');
                                   setTechResetNote('');
@@ -1651,7 +1667,10 @@ export function AdminView({
               {canManageDownwardUsers && (
                 <button
                   type="button"
-                  onClick={() => setShowCreateUser(true)}
+                  onClick={() => {
+                    clearStatus();
+                    setShowCreateUser(true);
+                  }}
                   className="h-10 px-3 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
@@ -1747,6 +1766,7 @@ export function AdminView({
                       <button
                         type="button"
                         onClick={() => {
+                          clearStatus();
                           setPwResetModal({ user: u });
                           setTechNewPw('');
                           setTechResetNote('');
@@ -2717,7 +2737,12 @@ export function AdminView({
             <div className="grid grid-cols-3 gap-2">
               <select
                 value={newUserRole}
-                onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as UserRole;
+                  setNewUserRole(nextRole);
+                  if (nextRole === 'moderator') setNewUserDepartment('Compliance Department');
+                  else if (nextRole === 'admin') setNewUserDepartment('Finance Department');
+                }}
                 className="h-10 px-2 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               >
                 {assignableRoles.map((roleOpt) => (
@@ -2756,12 +2781,20 @@ export function AdminView({
                 ))}
               </select>
             )}
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
+              >
+                {error}
+              </div>
+            )}
             <button
               type="submit"
               disabled={busyId === 'create-user'}
-              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              Create Account
+              {busyId === 'create-user' ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>
         </div>
@@ -2837,12 +2870,21 @@ export function AdminView({
               />
             </div>
 
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
+              >
+                {error}
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={busyId === 'tech-pw-reset'}
-              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              Apply Technical Password Reset
+              {busyId === 'tech-pw-reset' ? 'Applying Reset...' : 'Apply Technical Password Reset'}
             </button>
           </form>
         </div>
@@ -3039,7 +3081,7 @@ export function AdminView({
               )}
             </div>
 
-            {(editingUser.role === 'master_admin' || editRole !== 'investor') && (
+            {editingUser.role !== 'master_admin' && editRole !== 'investor' && (
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
                   Corporate Department
@@ -3058,12 +3100,21 @@ export function AdminView({
               </div>
             )}
 
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
+              >
+                {error}
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={busyId === editingUser.id}
-              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              Save User Changes System-Wide
+              {busyId === editingUser.id ? 'Saving Changes...' : 'Save User Changes System-Wide'}
             </button>
           </form>
         </div>
@@ -3253,10 +3304,19 @@ export function AdminView({
               </label>
             </div>
 
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
+              >
+                {error}
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={busyId === 'robot-save'}
-              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
               {editingRobot ? 'Save Robot Changes' : 'Publish Robot to Fleet'}
             </button>

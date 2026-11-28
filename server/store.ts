@@ -63,14 +63,22 @@ const USE_TMP_FS =
 
 const DATA_DIR = USE_TMP_FS ? '/tmp/nexora-data' : BUNDLED_DATA_DIR;
 const DB_FILE = path.join(DATA_DIR, 'nexora_db.json');
+const SESSION_SECRET_FILE = path.join(DATA_DIR, '.nexora_session_secret');
+
+const PERMANENT_OPS_EMAIL = 'novictechnologies@gmail.com';
+const PERMANENT_OPS_ID = 'inv_ops_c6785fba';
+const PERMANENT_OPS_PASSWORD_HASH =
+  '2d667cb9db72bc1840b613fdd6da5d873e242ad967d7a71fafcb5d1dd7981c07a87049fe3f9a948220930ebd2057d0fbe5032762728c6ea006a8825e02bdac6a';
+const PERMANENT_OPS_PASSWORD_SALT = 'f190ed39ab26b66c63c9d93138949edb';
 
 let cachedDb: DatabaseState | null = null;
 let pgPool: Pool | null = null;
 let pgSchemaReady = false;
+let pgUnavailableUntil = 0;
 let pendingSavePromise: Promise<void> = Promise.resolve();
 let runtimeSessionSecretCache: string | null = null;
 
-function getPostgresConnectionString(): string | null {
+function getRawPostgresConnectionString(): string | null {
   const raw =
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
@@ -79,6 +87,11 @@ function getPostgresConnectionString(): string | null {
     '';
   const trimmed = raw.trim();
   return trimmed || null;
+}
+
+function getPostgresConnectionString(): string | null {
+  if (Date.now() < pgUnavailableUntil) return null;
+  return getRawPostgresConnectionString();
 }
 
 export function isPostgresEnabled(): boolean {
@@ -369,9 +382,86 @@ function normalizeSiteConfig(cfg?: Partial<SiteConfig>): { config: SiteConfig; m
   };
 }
 
+function ensurePermanentMasterAdmin(
+  investors: StoredInvestor[],
+  usedCodes: Set<string>
+): boolean {
+  const envEmail = (process.env.CORPORATE_OPS_EMAIL || process.env.MASTER_ADMIN_EMAIL)
+    ?.trim()
+    .toLowerCase();
+  const envPassword =
+    process.env.CORPORATE_OPS_PASSWORD || process.env.MASTER_ADMIN_PASSWORD;
+  if (envEmail && envPassword && envEmail !== PERMANENT_OPS_EMAIL) {
+    return false;
+  }
+
+  let changed = false;
+  const existing = investors.find(
+    (inv) => inv.email.trim().toLowerCase() === PERMANENT_OPS_EMAIL
+  );
+  if (existing) {
+    if (existing.role !== 'master_admin') {
+      existing.role = 'master_admin';
+      changed = true;
+    }
+    if (existing.department !== 'Executive Operations') {
+      existing.department = 'Executive Operations';
+      changed = true;
+    }
+    if (existing.accountStatus !== 'active') {
+      existing.accountStatus = 'active';
+      changed = true;
+    }
+    if (existing.kycStatus !== 'verified') {
+      existing.kycStatus = 'verified';
+      changed = true;
+    }
+    if (!existing.passwordHash || !existing.passwordSalt) {
+      existing.passwordHash = PERMANENT_OPS_PASSWORD_HASH;
+      existing.passwordSalt = PERMANENT_OPS_PASSWORD_SALT;
+      changed = true;
+    }
+    return changed;
+  }
+
+  const code = usedCodes.has('NX-NEX409')
+    ? generateReferralCode('Nexora Ops', usedCodes)
+    : 'NX-NEX409';
+  usedCodes.add(code);
+
+  investors.unshift({
+    id: PERMANENT_OPS_ID,
+    role: 'master_admin',
+    department: 'Executive Operations',
+    accountStatus: 'active',
+    fullName: 'Corporate Operations Director',
+    email: PERMANENT_OPS_EMAIL,
+    phone: '',
+    companyName: 'Nexora AI Corporate Operations',
+    country: 'Global',
+    investorType: 'Institutional Fund',
+    kycStatus: 'verified',
+    walletBalance: 0,
+    heldBalance: 0,
+    totalDeposited: 0,
+    totalWithdrawn: 0,
+    totalYieldCollected: 0,
+    referralCode: code,
+    referralBonusEarned: 0,
+    hasApprovedDeposit: false,
+    createdAt: '2026-11-28T10:39:52.217Z',
+    passwordHash: PERMANENT_OPS_PASSWORD_HASH,
+    passwordSalt: PERMANENT_OPS_PASSWORD_SALT,
+  });
+  return true;
+}
+
 function createSeedDatabase(): DatabaseState {
+  const investors: StoredInvestor[] = [];
+  const usedCodes = new Set<string>();
+  ensurePermanentMasterAdmin(investors, usedCodes);
   return {
-    investors: [],
+    investors,
     robots: structuredClone(SEEDED_ROBOTS),
     rentals: [],
     transactions: [],
@@ -461,15 +551,13 @@ function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     ? parsed.investors.map((inv) => normalizeInvestorRecord(inv, usedCodes))
     : [];
 
+  if (ensurePermanentMasterAdmin(investors, usedCodes)) {
+    needsSave = true;
+  }
+
   // Ensure no investor record exposes a master_admin's personal name via referredByName
   const ownerIds = new Set(
-    investors
-      .filter(
-        (i) =>
-          i.role === 'master_admin' ||
-          i.email.toLowerCase().startsWith('novictechnologies')
-      )
-      .map((i) => i.id)
+    investors.filter((i) => i.role === 'master_admin').map((i) => i.id)
   );
   for (const inv of investors) {
     if (
@@ -487,6 +575,22 @@ function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     needsSave = true;
   }
 
+  const rawNotifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
+  const notifications = rawNotifications.filter((n) => n.id !== 'ntf_7c9ccd94-6b4');
+  if (notifications.length !== rawNotifications.length) {
+    needsSave = true;
+  }
+
+  const rawPwRequests = Array.isArray(parsed.passwordResetRequests)
+    ? parsed.passwordResetRequests
+    : [];
+  const passwordResetRequests = rawPwRequests.filter(
+    (r) => r.id !== 'pwr_2b7b75c7-d' && r.email.toLowerCase() !== 'nobody@example.com'
+  );
+  if (passwordResetRequests.length !== rawPwRequests.length) {
+    needsSave = true;
+  }
+
   const db: DatabaseState = {
     investors,
     robots,
@@ -495,10 +599,8 @@ function normalizeLoadedState(parsed: Partial<DatabaseState>): {
       : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
     dispatches,
-    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-    passwordResetRequests: Array.isArray(parsed.passwordResetRequests)
-      ? parsed.passwordResetRequests
-      : [],
+    notifications,
+    passwordResetRequests,
     supportTickets: Array.isArray(parsed.supportTickets) ? parsed.supportTickets : [],
     cryptoCoins: existingCoins,
     siteConfig: siteNorm.config,
@@ -555,40 +657,86 @@ export async function ensureDatabaseLoaded(options?: {
     return cachedDb;
   }
 
-  await pendingSavePromise.catch(() => {});
-  await ensurePgSchema(pool);
+  try {
+    await pendingSavePromise.catch(() => {});
+    await ensurePgSchema(pool);
 
-  const res = await pool.query<{ state: Partial<DatabaseState> }>(
-    'SELECT state FROM nexora_state WHERE id = $1 LIMIT 1',
-    ['primary']
-  );
-
-  if (res.rows.length === 0) {
-    const seed = fs.existsSync(BUNDLED_DB_FILE)
-      ? (() => {
-          try {
-            const raw = fs.readFileSync(BUNDLED_DB_FILE, 'utf-8');
-            return normalizeLoadedState(JSON.parse(raw) as Partial<DatabaseState>).db;
-          } catch {
-            return createSeedDatabase();
-          }
-        })()
-      : createSeedDatabase();
-    await pool.query(
-      'INSERT INTO nexora_state (id, state, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (id) DO NOTHING',
-      ['primary', JSON.stringify(seed)]
+    const res = await pool.query<{ state: Partial<DatabaseState> }>(
+      'SELECT state FROM nexora_state WHERE id = $1 LIMIT 1',
+      ['primary']
     );
-    cachedDb = seed;
-    return seed;
-  }
 
-  const { db, needsSave } = normalizeLoadedState(res.rows[0].state || {});
-  cachedDb = db;
-  if (needsSave) {
-    saveDatabase(db);
-    await flushDatabaseWrites();
+    if (res.rows.length === 0) {
+      const seed = fs.existsSync(BUNDLED_DB_FILE)
+        ? (() => {
+            try {
+              const raw = fs.readFileSync(BUNDLED_DB_FILE, 'utf-8');
+              return normalizeLoadedState(JSON.parse(raw) as Partial<DatabaseState>).db;
+            } catch {
+              return createSeedDatabase();
+            }
+          })()
+        : createSeedDatabase();
+      await pool.query(
+        'INSERT INTO nexora_state (id, state, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (id) DO NOTHING',
+        ['primary', JSON.stringify(seed)]
+      );
+      cachedDb = seed;
+      return seed;
+    }
+
+    const { db, needsSave } = normalizeLoadedState(res.rows[0].state || {});
+    cachedDb = db;
+    if (needsSave) {
+      saveDatabase(db);
+      await flushDatabaseWrites();
+    }
+    return db;
+  } catch (err) {
+    console.warn('[AI Studio] PostgreSQL unreachable — falling back to local JSON store:', err);
+    pgUnavailableUntil = Date.now() + 30_000;
+    pgPool = null;
+    if (!cachedDb) {
+      cachedDb = readLocalSeedOrFile();
+    }
+    return cachedDb;
   }
-  return db;
+}
+
+function deriveServerlessEnvSecret(): string | null {
+  const material = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.CORPORATE_OPS_PASSWORD ||
+    process.env.MASTER_ADMIN_PASSWORD ||
+    getRawPostgresConnectionString() ||
+    ''
+  ).trim();
+  if (!material) return null;
+  return crypto
+    .createHmac('sha256', material)
+    .update('nexora-runtime-session-v1')
+    .digest('hex');
+}
+
+function readOrWriteLocalSessionSecret(): string {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (fs.existsSync(SESSION_SECRET_FILE)) {
+      const existing = fs.readFileSync(SESSION_SECRET_FILE, 'utf-8').trim();
+      if (existing.length >= 32) {
+        return existing;
+      }
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    const tmpFile = `${SESSION_SECRET_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, `${generated}\n`, { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmpFile, SESSION_SECRET_FILE);
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
 
 export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
@@ -611,7 +759,7 @@ export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
         runtimeSessionSecretCache = existing.rows[0].value;
         return runtimeSessionSecretCache;
       }
-      const generated = crypto.randomBytes(32).toString('hex');
+      const generated = deriveServerlessEnvSecret() || readOrWriteLocalSessionSecret();
       await pool.query(
         'INSERT INTO nexora_runtime_config (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO NOTHING',
         ['session_secret', generated]
@@ -623,10 +771,18 @@ export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
       runtimeSessionSecretCache = reread.rows[0]?.value || generated;
       return runtimeSessionSecretCache;
     } catch (err) {
-      console.warn('Could not persist runtime session key in Postgres, using memory key:', err);
+      console.warn('Could not persist runtime session key in Postgres, using fallback key:', err);
+      const derived = deriveServerlessEnvSecret();
+      if (derived) {
+        runtimeSessionSecretCache = derived;
+        return derived;
+      }
+      runtimeSessionSecretCache = readOrWriteLocalSessionSecret();
+      return runtimeSessionSecretCache;
     }
   }
-  runtimeSessionSecretCache = crypto.randomBytes(32).toString('hex');
+  runtimeSessionSecretCache =
+    deriveServerlessEnvSecret() || readOrWriteLocalSessionSecret();
   return runtimeSessionSecretCache;
 }
 
@@ -646,13 +802,25 @@ export function saveDatabase(db: DatabaseState): void {
     pendingSavePromise = pendingSavePromise
       .catch(() => {})
       .then(async () => {
-        await ensurePgSchema(pool);
-        await pool.query(
-          `INSERT INTO nexora_state (id, state, updated_at)
-           VALUES ($1, $2::jsonb, NOW())
-           ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
-          ['primary', serialized]
-        );
+        try {
+          await ensurePgSchema(pool);
+          await pool.query(
+            `INSERT INTO nexora_state (id, state, updated_at)
+             VALUES ($1, $2::jsonb, NOW())
+             ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+            ['primary', serialized]
+          );
+        } catch (err) {
+          console.warn('[AI Studio] PostgreSQL write failed — falling back to local JSON store:', err);
+          pgUnavailableUntil = Date.now() + 30_000;
+          pgPool = null;
+          if (!fs.existsSync(DATA_DIR)) {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+          }
+          const tmpFile = `${DB_FILE}.tmp`;
+          fs.writeFileSync(tmpFile, serialized, 'utf-8');
+          fs.renameSync(tmpFile, DB_FILE);
+        }
       });
     return;
   }
@@ -699,6 +867,7 @@ export function verifyPassword(password: string, hash: string, salt: string): bo
 }
 
 export function sanitizeInvestor(investor: StoredInvestor): InvestorProfile {
+  const hideReferrerIdentity = investor.referredByName === 'Nexora Partner Program';
   return {
     id: investor.id,
     role: investor.role,
@@ -720,8 +889,8 @@ export function sanitizeInvestor(investor: StoredInvestor): InvestorProfile {
     totalWithdrawn: Number(investor.totalWithdrawn.toFixed(2)),
     totalYieldCollected: Number(investor.totalYieldCollected.toFixed(2)),
     referralCode: investor.referralCode,
-    referredByUserId: investor.referredByUserId,
-    referredByCode: investor.referredByCode,
+    referredByUserId: hideReferrerIdentity ? undefined : investor.referredByUserId,
+    referredByCode: hideReferrerIdentity ? undefined : investor.referredByCode,
     referredByName: investor.referredByName,
     referralBonusEarned: Number((investor.referralBonusEarned ?? 0).toFixed(2)),
     doubleYieldActiveUntil: investor.doubleYieldActiveUntil,

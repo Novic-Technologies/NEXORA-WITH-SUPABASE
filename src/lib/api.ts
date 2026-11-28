@@ -24,6 +24,7 @@ import type {
 } from '../types.ts';
 
 let inMemoryAuthToken: string | null = null;
+let unauthorizedHandler: ((message: string) => void) | null = null;
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
@@ -31,6 +32,21 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null): void {
   inMemoryAuthToken = token;
+}
+
+export function setUnauthorizedHandler(
+  handler: ((message: string) => void) | null
+): void {
+  unauthorizedHandler = handler;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
 }
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -51,7 +67,19 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const data = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
-    throw new Error(data.error || `Request failed (${response.status})`);
+    const errMsg = data.error || `Request failed (${response.status})`;
+    if (
+      response.status === 401 &&
+      path !== '/api/auth/login' &&
+      path !== '/api/auth/register' &&
+      path !== '/api/auth/corporate-setup'
+    ) {
+      setAuthToken(null);
+      if (path !== '/api/auth/me') {
+        unauthorizedHandler?.(errMsg);
+      }
+    }
+    throw new ApiError(errMsg, response.status);
   }
   return data;
 }
