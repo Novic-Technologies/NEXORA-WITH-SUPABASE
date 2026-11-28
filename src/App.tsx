@@ -47,6 +47,7 @@ import {
   setUnauthorizedHandler,
   type OverviewResponse,
 } from './lib/api.ts';
+import { useI18n } from './lib/i18n.tsx';
 import { useTheme } from './lib/useTheme.ts';
 import type {
   AdminOverviewData,
@@ -79,6 +80,7 @@ type AppScreen =
 
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
+  const { t, localizeSiteConfig, translateServerMessage } = useI18n();
 
   const [initialRefCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -124,6 +126,10 @@ export default function App() {
   const unmountedRef = useRef(false);
   const investorRef = useRef<InvestorProfile | null>(null);
   investorRef.current = investor;
+  const sessionExpiredRef = useRef(t.nav.sessionExpired);
+  sessionExpiredRef.current = t.nav.sessionExpired;
+  const translateServerMessageRef = useRef(translateServerMessage);
+  translateServerMessageRef.current = translateServerMessage;
 
   const showToast = useCallback((msg: string) => {
     setLiveToast(msg);
@@ -206,9 +212,6 @@ export default function App() {
         fetchOverview()
           .then((data) => {
             setOverview(data);
-            if (data.siteConfig?.brandName) {
-              document.title = `${data.siteConfig.brandName} — ${data.siteConfig.brandSubtitle}`;
-            }
           })
           .catch(() => {}),
         fetchRobots()
@@ -317,9 +320,6 @@ export default function App() {
             prev ? { ...prev, dispatches: msg.dispatches! } : prev
           );
         } else if (msg.type === 'site:updated' && msg.siteConfig) {
-          if (msg.siteConfig.brandName) {
-            document.title = `${msg.siteConfig.brandName} — ${msg.siteConfig.brandSubtitle}`;
-          }
           setOverview((prev) =>
             prev ? { ...prev, siteConfig: msg.siteConfig! } : prev
           );
@@ -437,7 +437,11 @@ export default function App() {
         }
         return 'auth';
       });
-      showToast(msg || 'Session expired. Please sign in again.');
+      showToast(
+        msg
+          ? translateServerMessageRef.current(msg)
+          : sessionExpiredRef.current
+      );
     });
 
     const handleVisibility = () => {
@@ -454,9 +458,6 @@ export default function App() {
     fetchOverview()
       .then((data) => {
         setOverview(data);
-        if (data.siteConfig?.brandName) {
-          document.title = `${data.siteConfig.brandName} — ${data.siteConfig.brandSubtitle}`;
-        }
         if (data.realtimeMode === 'polling') {
           startPolling();
         } else {
@@ -514,6 +515,21 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [showQuickSheet]);
+
+  useEffect(() => {
+    const brand = overview?.siteConfig?.brandName || 'Nexora AI';
+    const localizedSite = localizeSiteConfig(
+      overview?.siteConfig,
+      overview?.stats?.minDepositUsd ?? 650
+    );
+    const sub = localizedSite?.brandSubtitle || t.overview.defaultBrandSubtitle;
+    document.title = `${brand} — ${sub}`;
+  }, [
+    overview?.siteConfig,
+    overview?.stats?.minDepositUsd,
+    localizeSiteConfig,
+    t.overview.defaultBrandSubtitle,
+  ]);
 
   const navigateTo = (
     next: AppScreen,
@@ -695,7 +711,7 @@ export default function App() {
                 type="button"
                 onClick={() => setLiveToast(null)}
                 className="text-[#9CA3AF] hover:text-white cursor-pointer"
-                aria-label="Dismiss notification"
+                aria-label={t.common.dismissNotification}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -714,7 +730,7 @@ export default function App() {
                 onClick={() => void loadWorkspaceData()}
                 className="px-2.5 py-1 rounded-lg bg-red-700 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
               >
-                Retry
+                {t.common.retry}
               </button>
             </div>
           )}
@@ -727,7 +743,7 @@ export default function App() {
             <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-3">
               <BrandLogo size="lg" brandName={brandName} />
               <p className="text-xs font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                Loading your portfolio...
+                {t.common.loadingPortfolio}
               </p>
             </div>
           ) : screen === 'auth' ? (
@@ -740,15 +756,15 @@ export default function App() {
               brandName={brandName}
               redirectLabel={
                 pendingScreen === 'wallet'
-                  ? 'your crypto wallet'
+                  ? t.auth.redirectWallet
                   : pendingScreen === 'verification'
-                    ? 'identity verification'
+                    ? t.auth.redirectVerification
                     : pendingScreen === 'referrals'
-                      ? 'team rewards'
+                      ? t.auth.redirectReferrals
                       : pendingScreen === 'notifications'
-                        ? 'your notifications'
+                        ? t.auth.redirectNotifications
                         : pendingScreen === 'mine'
-                          ? 'your portfolio'
+                          ? t.auth.redirectPortfolio
                           : undefined
               }
               onBack={() => {
@@ -942,7 +958,7 @@ export default function App() {
                       : 'text-[#6B7280] dark:text-[#94A3B8]'
                   }`}
                 >
-                  Home
+                  {t.nav.home}
                 </span>
               </button>
 
@@ -967,7 +983,7 @@ export default function App() {
                       : 'text-[#6B7280] dark:text-[#94A3B8]'
                   }`}
                 >
-                  Machines
+                  {t.nav.machines}
                 </span>
               </button>
 
@@ -975,7 +991,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowQuickSheet(true)}
-                  aria-label="Quick actions"
+                  aria-label={t.nav.quickActions}
                   className="w-12 h-12 -mt-5 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-md flex items-center justify-center border-4 border-[#F4F6F9] dark:border-[#0B1120] transition-colors cursor-pointer"
                 >
                   <Plus className="w-5 h-5" />
@@ -1012,7 +1028,7 @@ export default function App() {
                         : 'text-[#6B7280] dark:text-[#94A3B8]'
                     }`}
                   >
-                    Departments
+                    {t.nav.departments}
                   </span>
                 </button>
               ) : (
@@ -1037,7 +1053,7 @@ export default function App() {
                         : 'text-[#6B7280] dark:text-[#94A3B8]'
                     }`}
                   >
-                    Updates
+                    {t.nav.updates}
                   </span>
                 </button>
               )}
@@ -1080,7 +1096,7 @@ export default function App() {
                       : 'text-[#6B7280] dark:text-[#94A3B8]'
                   }`}
                 >
-                  Portfolio
+                  {t.nav.portfolio}
                 </span>
               </button>
             </div>
@@ -1102,12 +1118,12 @@ export default function App() {
               <div className="w-10 h-1 rounded-full bg-[#D1D5DB] dark:bg-[#334155] mx-auto" />
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                  Quick Actions
+                  {t.nav.quickActions}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowQuickSheet(false)}
-                  aria-label="Close"
+                  aria-label={t.common.close}
                   className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1118,17 +1134,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo('rent')}
-                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white flex items-center justify-center shrink-0">
                     <Cpu className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      Rent a robotic machine
+                      {t.nav.rentMachine}
                     </p>
                     <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Browse AI fleet units and start earning daily yield
+                      {t.nav.rentMachineSub}
                     </p>
                   </div>
                 </button>
@@ -1136,17 +1152,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo('wallet', { walletMode: 'deposit' })}
-                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-lg bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
                     <ArrowDownLeft className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      Submit crypto deposit
+                      {t.nav.submitDeposit}
                     </p>
                     <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Choose Binance coin & network, send & submit TXID
+                      {t.nav.submitDepositSub}
                     </p>
                   </div>
                 </button>
@@ -1154,17 +1170,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo('referrals')}
-                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399] flex items-center justify-center shrink-0">
                     <Gift className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      Invite & earn 2x daily yields
+                      {t.nav.inviteEarn}
                     </p>
                     <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Share invite link for cash rewards + double yields
+                      {t.nav.inviteEarnSub}
                     </p>
                   </div>
                 </button>
@@ -1172,17 +1188,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => navigateTo('wallet', { walletMode: 'withdraw' })}
-                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-lg bg-[#F3F4F6] dark:bg-[#1E293B] text-[#111827] dark:text-[#F8FAFC] flex items-center justify-center shrink-0">
                     <ArrowUpRight className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      Request crypto withdrawal
+                      {t.nav.requestWithdraw}
                     </p>
                     <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Verified accounts can request payout to external wallet
+                      {t.nav.requestWithdrawSub}
                     </p>
                   </div>
                 </button>

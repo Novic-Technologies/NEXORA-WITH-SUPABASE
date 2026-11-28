@@ -630,8 +630,8 @@ export function formatUsd(amount: number, decimals = 2): string {
   }).format(amount);
 }
 
-export function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+export function formatDateTime(iso: string, locale = 'en-US'): string {
+  return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

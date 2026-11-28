@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { submitVerificationRecords } from '../lib/api.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
 import type { IdentityDocType, InvestorProfile } from '../types.ts';
 
@@ -45,6 +46,7 @@ export function VerificationView({
   onBack,
   onUpdated,
 }: VerificationViewProps) {
+  const { t, translateServerMessage } = useI18n();
   const existing = investor.verification;
 
   const [avatarUrl, setAvatarUrl] = useState<string>(investor.avatarUrl || '');
@@ -94,15 +96,15 @@ export function VerificationView({
     setSuccessMsg(null);
 
     if (!avatarUrl) {
-      setError('Upload a clear profile photo before submitting verification.');
+      setError(t.verification.errPhotoRequired);
       return;
     }
     if (documentNumber.trim().length < 4) {
-      setError('Enter your valid identity document number.');
+      setError(t.verification.errDocNumber);
       return;
     }
     if (!frontImageUrl || !backOrSelfieUrl) {
-      setError('Upload both your ID front photo and your back / selfie verification photo.');
+      setError(t.verification.errIdPhotos);
       return;
     }
 
@@ -120,11 +122,13 @@ export function VerificationView({
         financialProofNote: financialProofNote.trim() || undefined,
       });
       onUpdated(res.investor);
-      setSuccessMsg(
-        'Verification records submitted. The Compliance Department will review your documents shortly.'
-      );
+      setSuccessMsg(t.verification.successMsg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit verification.');
+      setError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.verification.errSubmit
+      );
     } finally {
       setSubmitting(false);
     }
@@ -136,17 +140,17 @@ export function VerificationView({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
+          aria-label={t.common.back}
           className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
         </button>
         <div className="min-w-0">
           <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            Investor Verification (KYC)
+            {t.verification.headerTitle}
           </h1>
           <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-            Identity records & optional financial ability proof
+            {t.verification.headerSub}
           </p>
         </div>
       </header>
@@ -175,21 +179,21 @@ export function VerificationView({
           <div className="text-xs space-y-1">
             <p className="font-semibold">
               {investor.kycStatus === 'verified'
-                ? 'Identity Verified'
+                ? t.verification.statusVerifiedTitle
                 : investor.kycStatus === 'pending'
-                  ? 'Pending Compliance Dept Review'
+                  ? t.verification.statusPendingTitle
                   : investor.kycStatus === 'rejected'
-                    ? 'Verification Declined — Resubmit Required'
-                    : 'Verification Not Submitted'}
+                    ? t.verification.statusRejectedTitle
+                    : t.verification.statusUnverifiedTitle}
             </p>
             <p className="text-[11px] opacity-85 leading-relaxed">
               {investor.kycStatus === 'verified'
-                ? 'Your account is verified. Crypto withdrawals and institutional contracts are enabled.'
+                ? t.verification.statusVerifiedDesc
                 : investor.kycStatus === 'pending'
-                  ? 'Your profile photo, ID documents, and financial details are in the Compliance Department review queue.'
+                  ? t.verification.statusPendingDesc
                   : investor.kycStatus === 'rejected'
-                    ? existing?.reviewNote || 'Please upload clearer identity photos and resubmit.'
-                    : 'Upload your profile photo and government ID to unlock crypto withdrawals.'}
+                    ? existing?.reviewNote || t.verification.statusRejectedDesc
+                    : t.verification.statusUnverifiedDesc}
             </p>
           </div>
         </div>
@@ -197,7 +201,7 @@ export function VerificationView({
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3">
             <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-              1. Investor Profile Photo (Required)
+              {t.verification.step1Title}
             </p>
             <div className="flex items-center gap-3.5">
               <div className="w-16 h-16 rounded-full bg-[#F3F4F6] dark:bg-[#1E293B] border border-[#D1D5DB] dark:border-[#334155] overflow-hidden flex items-center justify-center shrink-0">
@@ -213,11 +217,15 @@ export function VerificationView({
               </div>
               <div className="flex-1 space-y-1.5">
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] leading-snug">
-                  Clear headshot used for your investor badge and KYC match.
+                  {t.verification.profilePhotoHint}
                 </p>
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{avatarUrl ? 'Replace photo' : 'Upload profile photo'}</span>
+                  <span>
+                    {avatarUrl
+                      ? t.verification.replacePhoto
+                      : t.verification.uploadProfilePhoto}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
@@ -231,7 +239,7 @@ export function VerificationView({
 
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3.5">
             <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-              2. Government Identity Records (Required)
+              {t.verification.step2Title}
             </p>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -240,7 +248,7 @@ export function VerificationView({
                   htmlFor="kyc-doctype"
                   className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                 >
-                  Document Type
+                  {t.verification.docTypeLabel}
                 </label>
                 <select
                   id="kyc-doctype"
@@ -248,9 +256,9 @@ export function VerificationView({
                   onChange={(e) => setDocumentType(e.target.value as IdentityDocType)}
                   className="w-full h-10 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 >
-                  {DOC_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                  {DOC_TYPES.map((docType) => (
+                    <option key={docType} value={docType}>
+                      {t.enums.docTypes[docType]}
                     </option>
                   ))}
                 </select>
@@ -260,11 +268,12 @@ export function VerificationView({
                   htmlFor="kyc-docnum"
                   className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                 >
-                  ID / Passport Number
+                  {t.verification.docNumberLabel}
                 </label>
                 <input
                   id="kyc-docnum"
                   type="text"
+                  dir="ltr"
                   required
                   value={documentNumber}
                   onChange={(e) => setDocumentNumber(e.target.value)}
@@ -279,14 +288,16 @@ export function VerificationView({
                 {frontImageUrl ? (
                   <img
                     src={frontImageUrl}
-                    alt="ID Front"
+                    alt={t.verification.uploadIdFront}
                     className="w-full h-20 object-cover rounded-lg"
                   />
                 ) : (
                   <Upload className="w-5 h-5 text-[#6B7280] dark:text-[#94A3B8]" />
                 )}
                 <span className="text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  {frontImageUrl ? 'Change ID Front' : 'Upload ID Front'}
+                  {frontImageUrl
+                    ? t.verification.changeIdFront
+                    : t.verification.uploadIdFront}
                 </span>
                 <input
                   type="file"
@@ -300,14 +311,16 @@ export function VerificationView({
                 {backOrSelfieUrl ? (
                   <img
                     src={backOrSelfieUrl}
-                    alt="ID Back or Selfie"
+                    alt={t.verification.uploadBackSelfie}
                     className="w-full h-20 object-cover rounded-lg"
                   />
                 ) : (
                   <Upload className="w-5 h-5 text-[#6B7280] dark:text-[#94A3B8]" />
                 )}
                 <span className="text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  {backOrSelfieUrl ? 'Change Back / Selfie' : 'Upload Back / Selfie'}
+                  {backOrSelfieUrl
+                    ? t.verification.changeBackSelfie
+                    : t.verification.uploadBackSelfie}
                 </span>
                 <input
                   type="file"
@@ -322,15 +335,14 @@ export function VerificationView({
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3.5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                3. Proof of Financial Ability
+                {t.verification.step3Title}
               </p>
               <span className="px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1E293B] text-[10px] font-semibold text-[#6B7280] dark:text-[#94A3B8]">
-                Optional
+                {t.common.optional}
               </span>
             </div>
             <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] leading-relaxed">
-              Optionally declare source of funds or attach a recent bank/portfolio statement to
-              qualify for higher fleet allocations.
+              {t.verification.step3Desc}
             </p>
 
             <div className="grid grid-cols-1 gap-2.5">
@@ -339,7 +351,7 @@ export function VerificationView({
                   htmlFor="kyc-source"
                   className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                 >
-                  Primary Source of Funds (Optional)
+                  {t.verification.sourceOfFundsLabel}
                 </label>
                 <select
                   id="kyc-source"
@@ -347,10 +359,10 @@ export function VerificationView({
                   onChange={(e) => setSourceOfFunds(e.target.value)}
                   className="w-full h-10 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 >
-                  <option value="">Select source of funds...</option>
+                  <option value="">{t.verification.selectSourcePlaceholder}</option>
                   {FUND_SOURCES.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {t.enums.fundSources[s] ?? s}
                     </option>
                   ))}
                 </select>
@@ -361,7 +373,7 @@ export function VerificationView({
                   htmlFor="kyc-cap"
                   className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                 >
-                  Annual Investment Capacity (Optional)
+                  {t.verification.annualCapacityLabel}
                 </label>
                 <select
                   id="kyc-cap"
@@ -369,7 +381,7 @@ export function VerificationView({
                   onChange={(e) => setAnnualCapacity(e.target.value)}
                   className="w-full h-10 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 >
-                  <option value="">Select capacity range...</option>
+                  <option value="">{t.verification.selectCapacityPlaceholder}</option>
                   {CAPACITY_BRACKETS.map((b) => (
                     <option key={b} value={b}>
                       {b}
@@ -383,7 +395,7 @@ export function VerificationView({
               {financialProofUrl ? (
                 <img
                   src={financialProofUrl}
-                  alt="Financial proof preview"
+                  alt={t.verification.finProofAttached}
                   className="w-12 h-12 rounded-lg object-cover shrink-0"
                 />
               ) : (
@@ -394,11 +406,11 @@ export function VerificationView({
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
                   {financialProofUrl
-                    ? 'Financial proof image attached'
-                    : 'Attach bank or asset statement (Optional)'}
+                    ? t.verification.finProofAttached
+                    : t.verification.finProofAttach}
                 </p>
                 <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-                  PNG or JPG image of statement or proof of funds
+                  {t.verification.finProofHint}
                 </p>
               </div>
               <input
@@ -414,14 +426,14 @@ export function VerificationView({
                 htmlFor="kyc-fin-note"
                 className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
               >
-                Notes for Compliance Reviewer (Optional)
+                {t.verification.reviewerNoteLabel}
               </label>
               <input
                 id="kyc-fin-note"
                 type="text"
                 value={financialProofNote}
                 onChange={(e) => setFinancialProofNote(e.target.value)}
-                placeholder="e.g. Q3 corporate bank statement attached"
+                placeholder={t.verification.reviewerNotePlaceholder}
                 className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
@@ -449,10 +461,10 @@ export function VerificationView({
             className="w-full h-12 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold disabled:opacity-60 transition-colors cursor-pointer"
           >
             {submitting
-              ? 'Submitting records...'
+              ? t.verification.submittingRecords
               : investor.kycStatus === 'pending'
-                ? 'Update Verification Submission'
-                : 'Submit Verification Records'}
+                ? t.verification.updateSubmissionBtn
+                : t.verification.submitRecordsBtn}
           </button>
         </form>
       </div>

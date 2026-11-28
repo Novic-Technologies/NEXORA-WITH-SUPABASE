@@ -21,10 +21,8 @@ import {
   submitCryptoWithdrawal,
 } from '../lib/api.ts';
 import { copyTextToClipboard } from '../lib/clipboard.ts';
-import {
-  BINANCE_COINS,
-  validateNetworkAddress,
-} from '../lib/cryptoCoins.ts';
+import { BINANCE_COINS } from '../lib/cryptoCoins.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
 import type {
   BinanceCoinConfig,
@@ -60,6 +58,7 @@ export function CryptoWalletView({
   onInvestorUpdate,
   onOpenVerification,
 }: CryptoWalletViewProps) {
+  const { t, fmt, validateNetworkAddress, translateServerMessage } = useI18n();
   const coins = cryptoCoins && cryptoCoins.length > 0 ? cryptoCoins : BINANCE_COINS;
   const baseMinDeposit = Math.max(50, Math.ceil(minFleetDepositUsd ?? 650));
 
@@ -133,7 +132,7 @@ export function CryptoWalletView({
       setCopiedField(field);
       window.setTimeout(() => setCopiedField(null), 2000);
     } else {
-      setError('Unable to access clipboard automatically — select and copy the address text above.');
+      setError(t.wallet.errClipboard);
     }
   };
 
@@ -146,7 +145,11 @@ export function CryptoWalletView({
       const dataUrl = await compressImageToDataUrl(file, 960, 0.8);
       setReceiptImageUrl(dataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to process receipt image.');
+      setError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.wallet.errDepositSubmit
+      );
     }
   };
 
@@ -191,15 +194,17 @@ export function CryptoWalletView({
     const amountNum = Number(depositAmount);
     if (!Number.isFinite(amountNum) || amountNum < minDepositFloor) {
       setError(
-        `Minimum deposit for ${selectedCoin.symbol} (${selectedNetwork.networkName}) is ${formatUsd(minDepositFloor)} (at least the least expensive active fleet unit).`
+        fmt(t.wallet.errMinDeposit, {
+          symbol: selectedCoin.symbol,
+          networkName: selectedNetwork.networkName,
+          minAmount: formatUsd(minDepositFloor),
+        })
       );
       return;
     }
 
     if (txHash.trim().length < 8 && !receiptImageUrl) {
-      setError(
-        'Enter the transaction TXID / hash from your wallet or upload a transfer screenshot.'
-      );
+      setError(t.wallet.errProofRequired);
       return;
     }
 
@@ -216,10 +221,17 @@ export function CryptoWalletView({
       setTxHash('');
       setReceiptImageUrl('');
       setSuccessMsg(
-        `Submitted ${formatUsd(res.transaction.amount)} ${selectedCoin.symbol} deposit for Finance Department approval. Your balance updates automatically once approved.`
+        fmt(t.wallet.depositSuccess, {
+          amount: formatUsd(res.transaction.amount),
+          symbol: selectedCoin.symbol,
+        })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit deposit.');
+      setError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.wallet.errDepositSubmit
+      );
     } finally {
       setSubmitting(false);
     }
@@ -232,22 +244,21 @@ export function CryptoWalletView({
     setSuccessMsg(null);
 
     if (!isVerified) {
-      setError(
-        'Identity verification must be approved by the Compliance Department before requesting withdrawals.'
-      );
+      setError(t.wallet.errKycRequired);
       return;
     }
 
     if (usedToday >= dailyLimit) {
-      setError(
-        `Daily withdrawal limit reached (${dailyLimit} withdrawals per day). Please try again tomorrow.`
-      );
+      setError(fmt(t.wallet.errDailyLimit, { limit: dailyLimit }));
       return;
     }
 
     if (investor.walletBalance < effectiveMinWithdraw) {
       setError(
-        `Available balance (${formatUsd(investor.walletBalance)}) is below the ${formatUsd(effectiveMinWithdraw)} minimum withdrawal.`
+        fmt(t.wallet.errBelowMinWithdraw, {
+          balance: formatUsd(investor.walletBalance),
+          minWithdraw: formatUsd(effectiveMinWithdraw),
+        })
       );
       return;
     }
@@ -262,19 +273,21 @@ export function CryptoWalletView({
     }
 
     if (selectedNetwork.networkCode === 'XRPL' && !/^\d{4,12}$/.test(withdrawMemo.trim())) {
-      setError('XRP withdrawals require a numeric Destination Tag / Memo (4–12 digits).');
+      setError(t.wallet.errXrpMemo);
       return;
     }
 
     const amountNum = Number(withdrawAmount);
     if (!Number.isFinite(amountNum) || amountNum < effectiveMinWithdraw) {
       setError(
-        `Minimum withdrawal across all wallets is ${formatUsd(effectiveMinWithdraw)}.`
+        fmt(t.wallet.errMinWithdrawGlobal, {
+          minWithdraw: formatUsd(effectiveMinWithdraw),
+        })
       );
       return;
     }
     if (amountNum > investor.walletBalance) {
-      setError('Withdrawal amount exceeds your available wallet balance.');
+      setError(t.wallet.errExceedsBalance);
       return;
     }
 
@@ -282,7 +295,10 @@ export function CryptoWalletView({
     const estNet = Number((amountNum - estRuleFee - selectedNetwork.withdrawFeeUsd).toFixed(2));
     if (estNet <= 0) {
       setError(
-        `Withdrawal amount must exceed the ${withdrawFeePct}% withdrawal rule plus ${formatUsd(selectedNetwork.withdrawFeeUsd)} network fee.`
+        fmt(t.wallet.errNetZero, {
+          feePct: withdrawFeePct,
+          networkFee: formatUsd(selectedNetwork.withdrawFeeUsd),
+        })
       );
       return;
     }
@@ -302,10 +318,20 @@ export function CryptoWalletView({
       setWithdrawMemo('');
       const netOut = res.transaction.netAmount ?? estNet;
       setSuccessMsg(
-        `Withdrawal of ${formatUsd(res.transaction.amount)} ${selectedCoin.symbol} queued (${processingDays}-day processing). Estimated net payout after ${withdrawFeePct}% rule & network fee: ${formatUsd(netOut)}.`
+        fmt(t.wallet.withdrawSuccess, {
+          amount: formatUsd(res.transaction.amount),
+          symbol: selectedCoin.symbol,
+          days: processingDays,
+          feePct: withdrawFeePct,
+          netOut: formatUsd(netOut),
+        })
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit withdrawal.');
+      setError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.wallet.errWithdrawSubmit
+      );
     } finally {
       setSubmitting(false);
     }
@@ -330,15 +356,15 @@ export function CryptoWalletView({
           <button
             type="button"
             onClick={onBack}
-            aria-label="Back"
+            aria-label={t.common.back}
             className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
           </button>
         )}
         <div className="min-w-0">
           <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            Crypto Settlement
+            {t.wallet.headerTitle}
           </h1>
         </div>
       </header>
@@ -347,20 +373,30 @@ export function CryptoWalletView({
         <div className="rounded-2xl bg-[#111827] dark:bg-[#0F172A] border border-[#1F2937] dark:border-[#1E293B] text-white p-4 flex items-center justify-between">
           <div>
             <p className="text-[10px] tracking-[0.12em] uppercase text-[#9CA3AF]">
-              Available Balance
+              {t.wallet.availableBalance}
             </p>
             <p className="mt-1 text-2xl font-bold font-mono tabular-nums">
               {formatUsd(investor.walletBalance)}
             </p>
             {investor.heldBalance > 0 && (
               <p className="mt-1 text-[10.5px] font-mono text-[#FBBF24]">
-                In Pending Payout Escrow: {formatUsd(investor.heldBalance)}
+                {fmt(t.wallet.pendingEscrow, {
+                  amount: formatUsd(investor.heldBalance),
+                })}
               </p>
             )}
           </div>
-          <div className="text-right text-[11px] font-mono tabular-nums text-[#9CA3AF]">
-            <p>Approved In: {formatUsd(investor.totalDeposited)}</p>
-            <p>Paid Out: {formatUsd(investor.totalWithdrawn)}</p>
+          <div className="text-end text-[11px] font-mono tabular-nums text-[#9CA3AF]">
+            <p>
+              {fmt(t.wallet.approvedIn, {
+                amount: formatUsd(investor.totalDeposited),
+              })}
+            </p>
+            <p>
+              {fmt(t.wallet.paidOut, {
+                amount: formatUsd(investor.totalWithdrawn),
+              })}
+            </p>
           </div>
         </div>
 
@@ -379,7 +415,7 @@ export function CryptoWalletView({
             }`}
           >
             <ArrowDownLeft className="w-3.5 h-3.5" />
-            <span>Deposit</span>
+            <span>{t.wallet.depositTab}</span>
           </button>
           <button
             type="button"
@@ -395,44 +431,44 @@ export function CryptoWalletView({
             }`}
           >
             <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>Withdraw</span>
+            <span>{t.wallet.withdrawTab}</span>
           </button>
         </div>
 
         <div className="bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-              1. Select Coin ({coins.length})
+              {fmt(t.wallet.selectCoinStep, { count: coins.length })}
             </p>
             <span className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-              Global Binance rails
+              {t.wallet.globalBinanceRails}
             </span>
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={coinSearch}
               onChange={(e) => setCoinSearch(e.target.value)}
-              placeholder="Search coin or network (e.g. SOL, TON, USDT, TRC20)..."
-              className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[11px] text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              placeholder={t.wallet.searchPlaceholder}
+              className="w-full h-9 ps-8 pe-3 rounded-xl border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[11px] text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
 
           {filteredCoins.length === 0 ? (
             <div className="py-4 text-center text-xs text-[#6B7280] dark:text-[#94A3B8]">
-              No matching coin.{' '}
+              {t.wallet.noMatchingCoin}{' '}
               <button
                 type="button"
                 onClick={() => setCoinSearch('')}
                 className="text-[#2563EB] dark:text-[#60A5FA] font-semibold underline cursor-pointer"
               >
-                Show all {coins.length} coins
+                {fmt(t.wallet.showAllCoins, { count: coins.length })}
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-4 gap-2 max-h-[248px] overflow-y-auto pr-0.5">
+            <div className="grid grid-cols-4 gap-2 max-h-[248px] overflow-y-auto pe-0.5">
               {filteredCoins.map((coin) => {
                 const active = coin.symbol === selectedCoin.symbol;
                 return (
@@ -470,7 +506,7 @@ export function CryptoWalletView({
 
           <div className="pt-2 border-t border-[#F3F4F6] dark:border-[#1E293B] space-y-2">
             <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-              2. Select Network ({selectedCoin.name})
+              {fmt(t.wallet.selectNetworkStep, { coinName: selectedCoin.name })}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {selectedCoin.networks.map((net) => {
@@ -480,7 +516,7 @@ export function CryptoWalletView({
                     key={net.networkCode}
                     type="button"
                     onClick={() => handleSelectNetwork(net.networkCode)}
-                    className={`text-left rounded-xl p-2.5 border transition-colors cursor-pointer ${
+                    className={`text-start rounded-xl p-2.5 border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 border-[#2563EB] text-[#111827] dark:text-[#F8FAFC]'
                         : 'bg-[#F9FAFB] dark:bg-[#0F172A] border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-[#CBD5E1]'
@@ -492,8 +528,8 @@ export function CryptoWalletView({
                       </span>
                       <span className="text-[10px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
                         {tab === 'deposit'
-                          ? `Min $${Math.max(net.minDepositUsd, minFleetDepositUsd ?? 650)}`
-                          : `Min $${Math.max(50, siteConfig?.minWithdrawUsd ?? 50, net.minWithdrawUsd)}`}
+                          ? `${t.common.min} $${Math.max(net.minDepositUsd, minFleetDepositUsd ?? 650)}`
+                          : `${t.common.min} $${Math.max(50, siteConfig?.minWithdrawUsd ?? 50, net.minWithdrawUsd)}`}
                       </span>
                     </div>
                     <p className="mt-0.5 text-[10px] text-[#6B7280] dark:text-[#94A3B8] truncate">

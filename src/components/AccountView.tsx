@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import {
   changePassword,
-  formatDateTime,
   updateInvestorProfile,
 } from '../lib/api.ts';
 import {
@@ -29,9 +28,11 @@ import {
 } from '../lib/countries.ts';
 import { copyTextToClipboard } from '../lib/clipboard.ts';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type { ThemePreference } from '../lib/useTheme.ts';
 import type { InvestorClassification, InvestorProfile } from '../types.ts';
 import { CountrySelectField, PhoneDialInputField } from './CountryPhonePicker.tsx';
+import { LanguageSelector } from './LanguageSelector.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 interface AccountViewProps {
@@ -61,6 +62,7 @@ export function AccountView({
   onOpenReferrals,
   onSignOut,
 }: AccountViewProps) {
+  const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
   const [fullName, setFullName] = useState(investor.fullName);
   const [phone, setPhone] = useState(investor.phone);
   const [companyName, setCompanyName] = useState(investor.companyName);
@@ -116,7 +118,9 @@ export function AccountView({
       onUpdated(res.investor);
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save details.');
+      setError(
+        err instanceof Error ? translateServerMessage(err.message) : t.common.retry
+      );
     } finally {
       setSaving(false);
     }
@@ -136,38 +140,39 @@ export function AccountView({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
+          aria-label={t.common.back}
           className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
         </button>
         <div className="min-w-0">
           <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            Profile & Preferences
+            {t.account.headerTitle}
           </h1>
           <p className="text-[10.5px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
-            {investor.department || 'Verified Investor Portal'} · Joined {formatDateTime(investor.createdAt)}
+            {(investor.department && t.enums.departments[investor.department]) ||
+              t.account.verifiedPortal}{' '}
+            · {fmt(t.account.joinedPrefix, { date: formatDateTime(investor.createdAt) })}
           </p>
         </div>
       </header>
 
       <div className="px-4 space-y-4">
-        {/* Appearance (System / Light / Dark) */}
         <section className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-2.5">
           <div>
             <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
-              Appearance Mode
+              {t.account.appearanceTitle}
             </p>
             <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-              Automatically matches your device theme or pick Light / Dark manually
+              {t.account.appearanceSub}
             </p>
           </div>
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#F3F4F6] dark:bg-[#1E293B] p-1">
             {(
               [
-                ['system', 'System', Monitor],
-                ['light', 'Light', Sun],
-                ['dark', 'Dark', Moon],
+                ['system', t.account.themeSystem, Monitor],
+                ['light', t.account.themeLight, Sun],
+                ['dark', t.account.themeDark, Moon],
               ] as const
             ).map(([key, label, Icon]) => {
               const active = themePreference === key;
@@ -190,25 +195,38 @@ export function AccountView({
           </div>
         </section>
 
-        {/* Install App Banner */}
+        <section className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-2.5">
+          <div>
+            <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
+              {t.account.languageTitle}
+            </p>
+            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.account.languageSub}
+            </p>
+          </div>
+          <LanguageSelector variant="card" />
+        </section>
+
         <PWAInstallButton variant="banner" />
 
-        {/* Referral Quick Card */}
         <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-3.5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onOpenReferrals}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+            className="flex items-center gap-3 min-w-0 text-start cursor-pointer"
           >
             <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-[#4338CA] dark:text-[#A5B4FC] flex items-center justify-center shrink-0">
               <Gift className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-                Invite Code: <span className="font-mono">{investor.referralCode}</span>
+                {t.account.inviteCodeLabel}{' '}
+                <span className="font-mono" dir="ltr">
+                  {investor.referralCode}
+                </span>
               </p>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-                Tap to view team rewards & 2x yield boosts
+                {t.account.inviteCodeSub}
               </p>
             </div>
           </button>
@@ -222,7 +240,7 @@ export function AccountView({
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
-            <span>{copiedRef ? 'Copied' : 'Copy'}</span>
+            <span>{copiedRef ? t.common.copied : t.common.copy}</span>
           </button>
         </div>
 
@@ -235,16 +253,18 @@ export function AccountView({
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399] flex items-center justify-center shrink-0">
               <BadgeCheck className="w-5 h-5" />
             </div>
-            <div className="text-left">
+            <div className="text-start">
               <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
-                KYC & Financial Proof ({investor.kycStatus.toUpperCase()})
+                {fmt(t.account.kycTitle, {
+                  status: t.enums.kycStatuses[investor.kycStatus].toUpperCase(),
+                })}
               </p>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Manage ID documents and proof of financial ability
+                {t.account.kycSub}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+          <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
         </button>
 
         <form
@@ -265,11 +285,11 @@ export function AccountView({
             </div>
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                Profile Photo
+                {t.account.profilePhoto}
               </p>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] cursor-pointer">
                 <Camera className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
-                <span>{avatarUrl ? 'Change photo' : 'Upload photo'}</span>
+                <span>{avatarUrl ? t.account.changePhoto : t.account.uploadPhoto}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -285,7 +305,7 @@ export function AccountView({
               htmlFor="set-name"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Full Name
+              {t.account.fullName}
             </label>
             <input
               id="set-name"
@@ -302,11 +322,12 @@ export function AccountView({
               htmlFor="set-email"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Email Address
+              {t.account.emailAddress}
             </label>
             <input
               id="set-email"
               type="email"
+              dir="ltr"
               disabled
               value={investor.email}
               className="w-full h-11 px-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F3F4F6] dark:bg-[#0B1120] text-xs text-[#6B7280] dark:text-[#94A3B8]"
@@ -318,7 +339,7 @@ export function AccountView({
               htmlFor="set-country"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Country / Jurisdiction
+              {t.account.countryJurisdiction}
             </label>
             <CountrySelectField
               id="set-country"
@@ -330,7 +351,7 @@ export function AccountView({
                   setPhone(formatInternationalPhone(picked.dialCode, parsed.nationalNumber));
                 }
               }}
-              placeholder="Click to select country"
+              placeholder={t.account.selectCountryPlaceholder}
             />
           </div>
 
@@ -339,7 +360,7 @@ export function AccountView({
               htmlFor="set-phone"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Phone Number
+              {t.account.phoneNumber}
             </label>
             <PhoneDialInputField
               id="set-phone"
@@ -361,14 +382,14 @@ export function AccountView({
                 htmlFor="set-city"
                 className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
               >
-                City
+                {t.account.city}
               </label>
               <input
                 id="set-city"
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder={findCountryByName(country)?.sampleCity || 'City'}
+                placeholder={findCountryByName(country)?.sampleCity || t.account.city}
                 className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
@@ -377,7 +398,7 @@ export function AccountView({
                 htmlFor="set-company"
                 className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
               >
-                Company / Fund
+                {t.account.companyFund}
               </label>
               <input
                 id="set-company"
@@ -394,7 +415,7 @@ export function AccountView({
               htmlFor="set-type"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Classification
+              {t.account.classification}
             </label>
             <select
               id="set-type"
@@ -406,7 +427,7 @@ export function AccountView({
             >
               {CLASSIFICATIONS.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {t.enums.investorTypes[c]}
                 </option>
               ))}
             </select>
@@ -423,7 +444,7 @@ export function AccountView({
 
           {saved && (
             <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-2 text-[11px] font-medium text-[#059669] dark:text-[#34D399]">
-              Profile photo and investor details updated.
+              {t.account.profileSaved}
             </div>
           )}
 
@@ -433,7 +454,7 @@ export function AccountView({
             className="w-full h-11 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : 'Save Profile Details'}</span>
+            <span>{saving ? t.account.saving : t.account.saveProfileBtn}</span>
           </button>
         </form>
 
@@ -445,11 +466,11 @@ export function AccountView({
             setPwError(null);
             setPwSuccess(null);
             if (currentPw.length < 6) {
-              setPwError('Enter your current password.');
+              setPwError(t.account.errCurrentPw);
               return;
             }
             if (newPw.length < 6) {
-              setPwError('New password must be at least 6 characters.');
+              setPwError(t.account.errNewPw);
               return;
             }
             setPwSaving(true);
@@ -460,10 +481,10 @@ export function AccountView({
               });
               setCurrentPw('');
               setNewPw('');
-              setPwSuccess('Password updated and logged with Nexora Technical Department.');
+              setPwSuccess(t.account.pwUpdated);
             } catch (err) {
               setPwError(
-                err instanceof Error ? err.message : 'Unable to update password.'
+                err instanceof Error ? translateServerMessage(err.message) : t.account.errPwUpdate
               );
             } finally {
               setPwSaving(false);
@@ -477,10 +498,10 @@ export function AccountView({
             </div>
             <div>
               <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Password &amp; Account Security
+                {t.account.securityTitle}
               </p>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Managed with Nexora Technical Department encryption
+                {t.account.securitySub}
               </p>
             </div>
           </div>
@@ -490,23 +511,24 @@ export function AccountView({
               htmlFor="sec-cur-pw"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              Current Password
+              {t.account.currentPassword}
             </label>
             <div className="relative">
               <input
                 id="sec-cur-pw"
                 type={showCurrentPw ? 'text' : 'password'}
+                dir="ltr"
                 required
                 value={currentPw}
                 onChange={(e) => setCurrentPw(e.target.value)}
-                placeholder="Enter current password"
-                className="w-full h-11 pl-3.5 pr-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                placeholder={t.account.currentPasswordPlaceholder}
+                className="w-full h-11 ps-3.5 pe-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrentPw((p) => !p)}
-                aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
+                aria-label={showCurrentPw ? t.auth.hidePassword : t.auth.showPassword}
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
               >
                 {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -518,24 +540,25 @@ export function AccountView({
               htmlFor="sec-new-pw"
               className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
             >
-              New Password
+              {t.account.newPassword}
             </label>
             <div className="relative">
               <input
                 id="sec-new-pw"
                 type={showNewPw ? 'text' : 'password'}
+                dir="ltr"
                 required
                 minLength={6}
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full h-11 pl-3.5 pr-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                placeholder={t.account.newPasswordPlaceholder}
+                className="w-full h-11 ps-3.5 pe-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPw((p) => !p)}
-                aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
+                aria-label={showNewPw ? t.auth.hidePassword : t.auth.showPassword}
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
               >
                 {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -563,7 +586,7 @@ export function AccountView({
             className="w-full h-11 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>{pwSaving ? 'Updating Password...' : 'Update Account Password'}</span>
+            <span>{pwSaving ? t.account.updatingPw : t.account.updatePwBtn}</span>
           </button>
         </form>
 
@@ -573,7 +596,7 @@ export function AccountView({
           className="w-full h-11 rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-[#111827] text-red-700 dark:text-red-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span>Sign out</span>
+          <span>{t.common.signOut}</span>
         </button>
       </div>
     </div>

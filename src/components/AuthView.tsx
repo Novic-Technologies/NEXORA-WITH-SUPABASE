@@ -25,9 +25,11 @@ import {
   type CountryOption,
 } from '../lib/countries.ts';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type { InvestorClassification, InvestorProfile } from '../types.ts';
 import { BrandLogo } from './BrandLogo.tsx';
 import { CountrySelectField, PhoneDialInputField } from './CountryPhonePicker.tsx';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface AuthViewProps {
   initialMode?: 'signin' | 'register' | 'claim_admin';
@@ -54,6 +56,7 @@ export function AuthView({
   onBack,
   onAuthenticated,
 }: AuthViewProps) {
+  const { t, fmt, translateServerMessage } = useI18n();
   const [mode, setMode] = useState<'signin' | 'register' | 'claim_admin' | 'forgot'>(
     initialMode
   );
@@ -111,7 +114,7 @@ export function AuthView({
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Enter a valid email address.');
+      setError(t.auth.errValidEmail);
       return;
     }
 
@@ -126,7 +129,7 @@ export function AuthView({
         setResetNote('');
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Unable to submit password reset request.'
+          err instanceof Error ? translateServerMessage(err.message) : t.auth.errResetFailed
         );
       } finally {
         setSubmitting(false);
@@ -136,27 +139,27 @@ export function AuthView({
 
     const minPassLen = mode === 'claim_admin' ? 8 : 6;
     if (password.length < minPassLen) {
-      setError(`Password must be at least ${minPassLen} characters.`);
+      setError(fmt(t.auth.errMinPassword, { count: minPassLen }));
       return;
     }
 
     if (mode === 'register') {
       if (fullName.trim().length < 2) {
-        setError('Enter your full legal name.');
+        setError(t.auth.errFullName);
         return;
       }
       if (phone.trim().length < 5) {
-        setError('Enter a valid phone number.');
+        setError(t.auth.errValidPhone);
         return;
       }
       if (country.trim().length < 2) {
-        setError('Tap to select your country of residence.');
+        setError(t.auth.errSelectCountry);
         return;
       }
     }
 
     if (mode === 'claim_admin' && fullName.trim().length < 2) {
-      setError('Enter the Executive Operations Officer full name.');
+      setError(t.auth.errExecName);
       return;
     }
 
@@ -191,7 +194,9 @@ export function AuthView({
         onAuthenticated(res.investor);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.');
+      setError(
+        err instanceof Error ? translateServerMessage(err.message) : t.auth.errAuthFailed
+      );
     } finally {
       setSubmitting(false);
     }
@@ -200,39 +205,41 @@ export function AuthView({
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#F4F6F9] dark:bg-[#0B1120]">
       <div className="bg-white dark:bg-[#0F172A] border-b border-[#E5E7EB] dark:border-[#1E293B] px-4 pt-4 pb-5">
-        <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2">
+        <div className="grid grid-cols-[36px_1fr_auto] items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            aria-label="Back"
+            aria-label={t.common.back}
             className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] hover:bg-[#F9FAFB] dark:hover:bg-[#334155] cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
           </button>
           <div className="justify-self-center">
             <BrandLogo size="sm" brandName={brandName} />
           </div>
-          <div />
+          <div className="justify-self-end">
+            <LanguageSelector variant="compact" />
+          </div>
         </div>
 
         <div className="mt-5">
           <h1 className="font-display text-[22px] font-bold text-[#111827] dark:text-[#F8FAFC] leading-tight">
             {mode === 'signin'
-              ? `Sign in to ${brandName}`
+              ? fmt(t.auth.signInTitle, { brandName })
               : mode === 'forgot'
-                ? 'Technical Dept Password Reset'
+                ? t.auth.forgotTitle
                 : mode === 'claim_admin'
-                  ? 'Initialize Corporate Portal'
-                  : 'Create investor profile'}
+                  ? t.auth.claimAdminTitle
+                  : t.auth.createProfileTitle}
           </h1>
           <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8] leading-relaxed">
             {mode === 'claim_admin'
-              ? 'First-run corporate setup for Executive, Finance, Compliance & Technical departments.'
+              ? t.auth.claimAdminDesc
               : mode === 'forgot'
-                ? 'Submit a password assistance ticket directly to the Nexora AI Technical Department.'
+                ? t.auth.forgotDesc
                 : redirectLabel
-                  ? `Sign in or register to open ${redirectLabel}.`
-                  : 'Access live AI robotics leases, Binance crypto settlement, team rewards & verification.'}
+                  ? fmt(t.auth.redirectDesc, { target: redirectLabel })
+                  : t.auth.defaultDesc}
           </p>
         </div>
       </div>
@@ -249,7 +256,7 @@ export function AuthView({
                   : 'text-[#6B7280] dark:text-[#94A3B8]'
               }`}
             >
-              Sign in
+              {t.common.signIn}
             </button>
             <button
               type="button"
@@ -260,7 +267,7 @@ export function AuthView({
                   : 'text-[#6B7280] dark:text-[#94A3B8]'
               }`}
             >
-              Create account
+              {t.common.createAccount}
             </button>
           </div>
 
@@ -281,14 +288,15 @@ export function AuthView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      Profile Photo {mode === 'register' ? '(Recommended)' : '(Optional)'}
+                      {t.auth.profilePhoto}{' '}
+                      ({mode === 'register' ? t.common.recommended : t.common.optional})
                     </p>
                     <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                      Required before submitting KYC verification.
+                      {t.auth.kycPhotoHint}
                     </p>
                     <label className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E293B] border border-[#D1D5DB] dark:border-[#334155] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] hover:bg-[#F3F4F6] dark:hover:bg-[#334155] cursor-pointer">
                       <Camera className="w-3 h-3 text-[#2563EB] dark:text-[#60A5FA]" />
-                      <span>{avatarUrl ? 'Change photo' : 'Upload photo'}</span>
+                      <span>{avatarUrl ? t.auth.changePhoto : t.auth.uploadPhoto}</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -304,7 +312,7 @@ export function AuthView({
                     htmlFor="app-fullname"
                     className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                   >
-                    Full legal name
+                    {t.auth.fullLegalName}
                   </label>
                   <input
                     id="app-fullname"
@@ -312,7 +320,7 @@ export function AuthView({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Full legal name"
+                    placeholder={t.auth.fullLegalName}
                     className="w-full h-11 px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                 </div>
@@ -326,13 +334,13 @@ export function AuthView({
                     htmlFor="app-country"
                     className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                   >
-                    Country / Jurisdiction
+                    {t.auth.countryJurisdiction}
                   </label>
                   <CountrySelectField
                     id="app-country"
                     value={country}
                     onChange={handleCountrySelect}
-                    placeholder="Click to select country"
+                    placeholder={t.auth.selectCountry}
                   />
                 </div>
 
@@ -341,7 +349,7 @@ export function AuthView({
                     htmlFor="app-phone"
                     className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                   >
-                    Phone number
+                    {t.auth.phoneNumber}
                   </label>
                   <PhoneDialInputField
                     id="app-phone"
@@ -363,7 +371,7 @@ export function AuthView({
                       htmlFor="app-city"
                       className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
-                      City
+                      {t.auth.city}
                     </label>
                     <input
                       id="app-city"
@@ -371,7 +379,7 @@ export function AuthView({
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder={
-                        findCountryByName(country)?.sampleCity || 'City (optional)'
+                        findCountryByName(country)?.sampleCity || t.auth.cityOptional
                       }
                       className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                     />
@@ -381,14 +389,14 @@ export function AuthView({
                       htmlFor="app-company"
                       className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
-                      Company / Fund
+                      {t.auth.companyFund}
                     </label>
                     <input
                       id="app-company"
                       type="text"
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="Personal"
+                      placeholder={t.auth.personalPlaceholder}
                       className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                     />
                   </div>
@@ -400,7 +408,7 @@ export function AuthView({
                       htmlFor="app-type"
                       className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
-                      Classification
+                      {t.auth.classification}
                     </label>
                     <select
                       id="app-type"
@@ -410,9 +418,9 @@ export function AuthView({
                       }
                       className="w-full h-11 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                     >
-                      {INVESTOR_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
+                      {INVESTOR_TYPES.map((typeOption) => (
+                        <option key={typeOption} value={typeOption}>
+                          {t.enums.investorTypes[typeOption]}
                         </option>
                       ))}
                     </select>
@@ -423,17 +431,18 @@ export function AuthView({
                       htmlFor="app-ref"
                       className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                     >
-                      Invite Code (Optional)
+                      {t.auth.inviteCodeOptional}
                     </label>
                     <div className="relative">
-                      <Gift className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Gift className="w-3.5 h-3.5 text-[#9CA3AF] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="app-ref"
                         type="text"
+                        dir="ltr"
                         value={referralCode}
                         onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                         placeholder="NX-..."
-                        className="w-full h-11 pl-8 pr-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs uppercase text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className="w-full h-11 ps-8 pe-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs uppercase text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                       />
                     </div>
                   </div>
@@ -446,18 +455,19 @@ export function AuthView({
                 htmlFor="app-email"
                 className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
               >
-                Email address
+                {t.auth.emailAddress}
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-[#9CA3AF] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="app-email"
                   type="email"
+                  dir="ltr"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-11 ps-10 pe-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
             </div>
@@ -468,14 +478,14 @@ export function AuthView({
                   htmlFor="app-reset-note"
                   className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1"
                 >
-                  Verification Note for Technical Department (Optional)
+                  {t.auth.verificationNoteLabel}
                 </label>
                 <textarea
                   id="app-reset-note"
                   rows={2}
                   value={resetNote}
                   onChange={(e) => setResetNote(e.target.value)}
-                  placeholder="Account phone number or verification reference..."
+                  placeholder={t.auth.verificationNotePlaceholder}
                   className="w-full p-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
@@ -486,7 +496,7 @@ export function AuthView({
                     htmlFor="app-password"
                     className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1]"
                   >
-                    Password
+                    {t.auth.password}
                   </label>
                   {mode === 'signin' && (
                     <button
@@ -494,28 +504,29 @@ export function AuthView({
                       onClick={() => switchMode('forgot')}
                       className="text-[11px] font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                     >
-                      Forgot password?
+                      {t.auth.forgotPassword}
                     </button>
                   )}
                 </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-[#9CA3AF] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="app-password"
                     type={showPassword ? 'text' : 'password'}
+                    dir="ltr"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      mode === 'claim_admin' ? 'At least 8 characters' : 'At least 6 characters'
-                    }
-                    className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    placeholder={fmt(t.auth.atLeastChars, {
+                      count: mode === 'claim_admin' ? 8 : 6,
+                    })}
+                    className="w-full h-11 ps-10 pe-11 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1E293B] cursor-pointer"
+                    aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1E293B] cursor-pointer"
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -550,16 +561,16 @@ export function AuthView({
             >
               <span>
                 {submitting
-                  ? 'Please wait...'
+                  ? t.common.pleaseWait
                   : mode === 'signin'
-                    ? 'Sign in'
+                    ? t.common.signIn
                     : mode === 'forgot'
-                      ? 'Submit Request to Technical Dept'
+                      ? t.auth.submitForgotBtn
                       : mode === 'claim_admin'
-                        ? 'Activate Corporate Portal'
-                        : 'Create Investor Account'}
+                        ? t.auth.activatePortalBtn
+                        : t.auth.createInvestorBtn}
               </span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </button>
 
             {mode === 'forgot' && (
@@ -568,7 +579,7 @@ export function AuthView({
                 onClick={() => switchMode('signin')}
                 className="w-full h-9 rounded-xl border border-[#E5E7EB] dark:border-[#334155] text-xs font-semibold text-[#4B5563] dark:text-[#CBD5E1] cursor-pointer"
               >
-                Back to Sign in
+                {t.auth.backToSignIn}
               </button>
             )}
           </form>
@@ -579,10 +590,10 @@ export function AuthView({
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#1E1B4B] dark:text-indigo-200 inline-flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-[#4338CA] dark:text-indigo-400" />
-                <span>Corporate portal initialization required</span>
+                <span>{t.auth.portalInitRequired}</span>
               </p>
               <p className="mt-0.5 text-[11px] text-[#3730A3] dark:text-indigo-300 leading-snug">
-                Initialize Nexora Executive, Finance, Compliance &amp; Technical departments.
+                {t.auth.portalInitDesc}
               </p>
             </div>
             <button
@@ -590,7 +601,7 @@ export function AuthView({
               onClick={() => switchMode('claim_admin')}
               className="px-3 py-2 rounded-lg bg-[#312E81] text-white text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Setup Portal
+              {t.auth.setupPortal}
             </button>
           </div>
         )}

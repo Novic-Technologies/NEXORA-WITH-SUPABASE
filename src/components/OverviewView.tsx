@@ -16,8 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { formatUsd, type OverviewResponse } from '../lib/api.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type { InvestorProfile, RobotMachine } from '../types.ts';
 import { BrandLogo } from './BrandLogo.tsx';
+import { LanguageSelector } from './LanguageSelector.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { RobotImage } from './RobotImage.tsx';
 
@@ -56,6 +58,7 @@ export function OverviewView({
   onOpenReferrals,
   onOpenPortfolio,
 }: OverviewViewProps) {
+  const { t, fmt, localizeSiteConfig, localizeDispatch } = useI18n();
   const [showHowItWorks, setShowHowItWorks] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
@@ -68,12 +71,12 @@ export function OverviewView({
     return () => window.removeEventListener('keydown', onKey);
   }, [showHowItWorks]);
   const stats = overview?.stats;
-  const site = overview?.siteConfig;
+  const site = localizeSiteConfig(overview?.siteConfig, stats?.minDepositUsd ?? 650);
   const featured = overview?.featuredRobots ?? [];
-  const dispatches = overview?.dispatches ?? [];
+  const dispatches = (overview?.dispatches ?? []).map(localizeDispatch);
 
   const brandName = site?.brandName || 'Nexora AI';
-  const brandSubtitle = site?.brandSubtitle || 'Robotics Fleet';
+  const brandSubtitle = site?.brandSubtitle || t.overview.defaultBrandSubtitle;
   const rewardPct = site?.referralRewardRatePct ?? 5.5;
   const boostDays = site?.referralDoubleYieldDays ?? 7;
 
@@ -87,7 +90,7 @@ export function OverviewView({
             <button
               type="button"
               onClick={onOpenNotifications}
-              aria-label="Notifications"
+              aria-label={t.notifications.headerTitle}
               className="relative w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
             >
               <Bell className="w-4 h-4" />
@@ -107,7 +110,7 @@ export function OverviewView({
             <button
               type="button"
               onClick={onOpenPortfolio}
-              aria-label="Open investor portfolio"
+              aria-label={t.portfolio.headerTitle}
               className="w-8 h-8 rounded-full overflow-hidden border border-[#E5E7EB] dark:border-[#334155] bg-[#111827] dark:bg-[#1E293B] text-white text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer"
             >
               {investor.avatarUrl ? (
@@ -123,13 +126,14 @@ export function OverviewView({
           </div>
         ) : (
           <div className="flex items-center gap-1.5">
+            <LanguageSelector variant="compact" />
             <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={() => onOpenAuth('signin')}
-              className="px-3.5 py-1.5 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Sign in
+              {t.common.signIn}
             </button>
           </div>
         )}
@@ -156,19 +160,18 @@ export function OverviewView({
               <p className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#93C5FD]">
                 {site?.heroKicker ||
                   (stats
-                    ? `${stats.availableFleetUnits} units open for lease`
-                    : '6 European Facilities')}
+                    ? fmt(t.overview.unitsOpenForLease, { count: stats.availableFleetUnits })
+                    : t.overview.defaultHeroKicker)}
               </p>
               <h1 className="mt-1 font-display text-xl font-bold leading-snug">
-                {site?.heroTitle || 'Industrial AI Robotics Leasing'}
+                {site?.heroTitle || t.overview.defaultHeroTitle}
               </h1>
             </div>
           </div>
 
           <div className="p-4 space-y-3.5">
             <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
-              {site?.heroDescription ||
-                'Select from 114 unique Nexora AI robotic units deployed across Europe, Asia, and North America. Fund leases via 16 Binance-supported coins with Finance Department settlement.'}
+              {site?.heroDescription || t.overview.defaultHeroDescription}
             </p>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -177,7 +180,7 @@ export function OverviewView({
                 onClick={onExploreFleet}
                 className="h-10 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>{site?.primaryCtaText || 'Browse Robots'}</span>
+                <span>{site?.primaryCtaText || t.overview.defaultPrimaryCta}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
@@ -185,7 +188,7 @@ export function OverviewView({
                 onClick={() => setShowHowItWorks(true)}
                 className="h-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B] text-[#111827] dark:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer"
               >
-                {site?.secondaryCtaText || 'How it works'}
+                {site?.secondaryCtaText || t.overview.defaultSecondaryCta}
               </button>
             </div>
           </div>
@@ -196,35 +199,47 @@ export function OverviewView({
           <button
             type="button"
             onClick={onExploreFleet}
-            className="p-3.5 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3.5 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Total Fleet</p>
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.totalFleet}
+            </p>
             <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
               {stats ? stats.totalFleetUnits : '—'}
             </p>
-            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">Deployed units</p>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.deployedUnits}
+            </p>
           </button>
           <button
             type="button"
             onClick={onExploreFleet}
-            className="p-3.5 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3.5 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Daily Return</p>
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.dailyReturn}
+            </p>
             <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#059669] dark:text-[#34D399]">
               {stats ? stats.dailyRateRange : '—'}
             </p>
-            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">Accrues live</p>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.accruesLive}
+            </p>
           </button>
           <button
             type="button"
             onClick={() => (investor ? onOpenDeposit() : onOpenAuth('register'))}
-            className="p-3.5 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3.5 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Crypto Assets</p>
-            <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
-              {stats ? `${stats.supportedCoins} Coins` : '—'}
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.cryptoAssets}
             </p>
-            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">Binance chains</p>
+            <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
+              {stats ? fmt(t.overview.coinsLabel, { count: stats.supportedCoins }) : '—'}
+            </p>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.overview.binanceChains}
+            </p>
           </button>
         </section>
 
@@ -232,7 +247,7 @@ export function OverviewView({
         <button
           type="button"
           onClick={() => (investor ? onOpenReferrals() : onOpenAuth('register'))}
-          className="w-full text-left rounded-2xl bg-[#111827] dark:bg-[#0F172A] border border-[#1F2937] dark:border-[#334155] text-white p-4 flex items-center justify-between gap-3 cursor-pointer"
+          className="w-full text-start rounded-2xl bg-[#111827] dark:bg-[#0F172A] border border-[#1F2937] dark:border-[#334155] text-white p-4 flex items-center justify-between gap-3 cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0">
@@ -240,14 +255,14 @@ export function OverviewView({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold truncate">
-                {site?.referralHeadline || 'Invite Investors & Earn 2x Daily Yields'}
+                {site?.referralHeadline || t.overview.defaultReferralHeadline}
               </p>
               <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
-                Earn {rewardPct}% instant bonus ($143 on $2,600) + {boostDays}d double yields
+                {fmt(t.overview.inviteEarnBannerSub, { pct: rewardPct, days: boostDays })}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+          <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0 rtl:rotate-180" />
         </button>
 
         <PWAInstallButton variant="banner" />
@@ -258,7 +273,7 @@ export function OverviewView({
             <button
               type="button"
               onClick={onOpenVerification}
-              className="w-full text-left rounded-2xl bg-white dark:bg-[#111827] border border-[#FDE68A] dark:border-amber-800 hover:border-[#F59E0B] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+              className="w-full text-start rounded-2xl bg-white dark:bg-[#111827] border border-[#FDE68A] dark:border-amber-800 hover:border-[#F59E0B] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-[#D97706] dark:text-[#FBBF24] flex items-center justify-center shrink-0">
@@ -267,23 +282,23 @@ export function OverviewView({
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
                     {investor.kycStatus === 'pending'
-                      ? 'Verification pending Compliance review'
-                      : 'Complete photo & ID verification'}
+                      ? t.overview.kycPendingTitle
+                      : t.overview.kycNeededTitle}
                   </p>
                   <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate mt-0.5">
                     {investor.kycStatus === 'pending'
-                      ? 'Your documents are queued for compliance approval'
-                      : 'Upload photo, ID & optional financial proof to unlock payouts'}
+                      ? t.overview.kycPendingSub
+                      : t.overview.kycNeededSub}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0 rtl:rotate-180" />
             </button>
           ) : (
             <button
               type="button"
               onClick={onOpenDeposit}
-              className="w-full text-left rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+              className="w-full text-start rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
@@ -291,21 +306,25 @@ export function OverviewView({
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
-                    Fund wallet via Binance coins
+                    {t.overview.fundWalletTitle}
                   </p>
                   <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate mt-0.5">
-                    {stats ? `${stats.supportedCoins} Binance coins · ` : ''}USDT, USDC, SOL, BTC, ETH, TON &amp; more
+                    {fmt(t.overview.fundWalletSub, {
+                      coinsPrefix: stats
+                        ? `${fmt(t.overview.coinsLabel, { count: stats.supportedCoins })} · `
+                        : '',
+                    })}
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0 rtl:rotate-180" />
             </button>
           )
         ) : (
           <button
             type="button"
             onClick={() => onOpenAuth('register')}
-            className="w-full text-left rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+            className="w-full text-start rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#9CA3AF] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
@@ -313,14 +332,14 @@ export function OverviewView({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
-                  Open an investor profile
+                  {t.overview.openProfileTitle}
                 </p>
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate mt-0.5">
-                  Upload photo, verify ID & start leasing active AI units
+                  {t.overview.openProfileSub}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0 rtl:rotate-180" />
           </button>
         )}
 
@@ -329,12 +348,15 @@ export function OverviewView({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Active Fleet Units
+                {t.overview.activeFleetUnits}
               </h2>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                 {stats
-                  ? `${stats.availableFleetUnits} open units · From ${formatUsd(stats.minDepositUsd).replace('.00', '')}`
-                  : 'Live robotic hardware available for leasing'}
+                  ? fmt(t.overview.openUnitsFrom, {
+                      count: stats.availableFleetUnits,
+                      price: formatUsd(stats.minDepositUsd).replace('.00', ''),
+                    })
+                  : t.overview.liveHardwareDesc}
               </p>
             </div>
             <button
@@ -342,8 +364,8 @@ export function OverviewView({
               onClick={onExploreFleet}
               className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
             >
-              <span>View all</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <span>{t.overview.viewAll}</span>
+              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </button>
           </div>
 
@@ -375,7 +397,7 @@ export function OverviewView({
                   <div className="p-3 flex-1 flex flex-col justify-between space-y-2.5">
                     <div>
                       <p className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8] truncate">
-                        {robot.modelCode} · {robot.availableUnits} open
+                        {robot.modelCode} · {fmt(t.common.openUnit, { count: robot.availableUnits })}
                       </p>
                       <h3 className="mt-0.5 text-xs font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
                         {robot.name}
@@ -391,7 +413,7 @@ export function OverviewView({
                           {formatUsd(robot.rentalPrice).replace('.00', '')}
                         </p>
                         <p className="text-[10px] font-mono tabular-nums text-[#059669] dark:text-[#34D399] font-semibold">
-                          {robot.dailyReturnRate.toFixed(2)}% · {formatUsd(dailyUsd)}/d
+                          {robot.dailyReturnRate.toFixed(2)}% · {formatUsd(dailyUsd)}/{t.common.dayShort}
                         </p>
                       </div>
                       <span className="w-8 h-8 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white flex items-center justify-center shrink-0">
@@ -410,10 +432,10 @@ export function OverviewView({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Operations Feed
+                {t.overview.operationsFeed}
               </h2>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Facility deployments & settlement notices
+                {t.overview.operationsFeedSub}
               </p>
             </div>
             <button
@@ -421,8 +443,8 @@ export function OverviewView({
               onClick={() => onOpenNews()}
               className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
             >
-              <span>All updates</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <span>{t.overview.allUpdates}</span>
+              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </button>
           </div>
 
@@ -432,7 +454,7 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => onOpenNews(item.id)}
-                  className="w-full text-left flex items-center gap-3 p-3 cursor-pointer hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/50 transition-colors"
+                  className="w-full text-start flex items-center gap-3 p-3 cursor-pointer hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/50 transition-colors"
                 >
                   <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#F3F4F6] dark:bg-[#1E293B] shrink-0">
                     <RobotImage
@@ -447,13 +469,13 @@ export function OverviewView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-                      {item.category} · {item.publishedAt}
+                      {t.enums.dispatchCategories[item.category] ?? item.category} · {item.publishedAt}
                     </p>
                     <p className="mt-0.5 text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] line-clamp-2 leading-snug">
                       {item.title}
                     </p>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-[#9CA3AF] shrink-0 rtl:rotate-180" />
                 </button>
               </li>
             ))}
@@ -465,7 +487,7 @@ export function OverviewView({
             <MapPin className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0 mt-0.5" />
             <div className="min-w-0">
               <p className="text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                {brandName} Global Headquarters
+                {fmt(t.overview.globalHq, { brandName })}
               </p>
               <p className="text-[10.5px] leading-snug">
                 {site?.headquartersAddress ||
@@ -475,8 +497,8 @@ export function OverviewView({
           </div>
           <div className="flex items-center justify-between gap-2">
             <BrandLogo size="sm" brandName={brandName} />
-            <p className="text-[10.5px] text-right">
-              {site?.footerNotice || '© 2026 Nexora AI Robotics'}
+            <p className="text-[10.5px] text-end">
+              {site?.footerNotice || t.overview.defaultFooterNotice}
             </p>
           </div>
         </footer>
@@ -497,38 +519,37 @@ export function OverviewView({
             <div className="flex items-center justify-between pt-3 pb-3 border-b border-[#F3F4F6] dark:border-[#1E293B] shrink-0">
               <div>
                 <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                  How {brandName} works
+                  {fmt(t.overview.howItWorksTitle, { brandName })}
                 </h3>
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                  Complete beginner guide &amp; frequently asked questions
+                  {t.overview.howItWorksSub}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowHowItWorks(false)}
                 className="w-9 h-9 rounded-full border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#4B5563] dark:text-[#CBD5E1] cursor-pointer"
-                aria-label="Close"
+                aria-label={t.common.close}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-3.5 space-y-4 pr-0.5 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+            <div className="flex-1 overflow-y-auto py-3.5 space-y-4 pe-0.5 text-xs text-[#4B5563] dark:text-[#CBD5E1]">
               <div className="space-y-2.5">
-                {(site?.howItWorksSteps ?? [
-                  {
-                    title: '01. Invest across any of the 114 unique fleet units',
-                    body: `Invest in any active fleet unit or robot as much as your wallet balance allows—you can lease more than two fleet units simultaneously. Minimum crypto deposit starts at ${formatUsd(stats?.minDepositUsd ?? 650).replace('.00', '')} (the least expensive active fleet unit).`,
-                  },
-                  {
-                    title: '02. Fund via Binance crypto & collect daily yields',
-                    body: 'Register, complete KYC verification, select from 16 Binance-supported coins, and submit your TXID or screenshot. Once Finance approves your deposit, activate units to earn live daily returns.',
-                  },
-                  {
-                    title: '03. Same-day yield withdrawals & payout rules',
-                    body: `Daily yields can be withdrawn the very same day they arrive in your Available Wallet Balance. Minimum withdrawal is $${site?.minWithdrawUsd ?? 50} USD across all coins, limited to ${site?.dailyWithdrawLimit ?? 3} withdrawals per day, with a ${site?.withdrawFeePct ?? 27}% withdrawal rule applied and ${site?.withdrawProcessingDays ?? 2}-day processing.`,
-                  },
-                ]).map((step, idx) => (
+                {(
+                  site?.howItWorksSteps ??
+                  t.overview.defaultHowItWorksSteps.map((step) => ({
+                    title: step.title,
+                    body: fmt(step.body, {
+                      minDeposit: formatUsd(stats?.minDepositUsd ?? 650).replace('.00', ''),
+                      minWithdraw: site?.minWithdrawUsd ?? 50,
+                      dailyLimit: site?.dailyWithdrawLimit ?? 3,
+                      feePct: site?.withdrawFeePct ?? 27,
+                      days: site?.withdrawProcessingDays ?? 2,
+                    }),
+                  }))
+                ).map((step, idx) => (
                   <div
                     key={idx}
                     className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-3.5"
@@ -547,46 +568,23 @@ export function OverviewView({
               <div className="space-y-2 pt-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#6B7280] dark:text-[#94A3B8] inline-flex items-center gap-1.5">
                   <HelpCircle className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
-                  <span>Questions New Investors Ask</span>
+                  <span>{t.overview.faqHeading}</span>
                 </p>
 
-                {(
-                  [
-                    {
-                      q: 'Where do my returns come from?',
-                      a: `${brandName} leases real industrial, medical, agricultural, marine, inspection, and precision-manufacturing robots to enterprise hubs worldwide. When you fund an individual unit, commercial lease revenue pays a stated daily return straight into your Portfolio wallet.`,
-                    },
-                    {
-                      q: 'What is the minimum deposit and which coins work?',
-                      a: `Minimum deposit matches the lowest-priced active fleet unit (currently ${formatUsd(stats?.minDepositUsd ?? 650).replace('.00', '')}). You can fund using ${stats?.supportedCoins ?? 16} Binance-supported assets including USDT, USDC, FDUSD, SOL, BNB, BTC, ETH, TON, XRP, TRX, LTC, DOGE, ADA, AVAX, POL, and XLM.`,
-                    },
-                    {
-                      q: 'Can I invest in more than one or two machines?',
-                      a: 'Yes. Every machine in the catalog is an individual working unit, and you can lease as many units across different sectors as your Available Wallet Balance allows—whether one machine, two, or an entire multi-sector portfolio.',
-                    },
-                    {
-                      q: 'Why stays my deposit pending before showing in my wallet?',
-                      a: 'For security and accounting accuracy, crypto transfers never auto-credit from button clicks alone. Once you transfer and submit your TXID and optional screenshot, our Finance Department verifies blockchain settlement and credits your wallet.',
-                    },
-                    {
-                      q: 'When can I withdraw yields, and what rules apply?',
-                      a: `As soon as you collect accrued yields into your Available Wallet Balance, you can withdraw them the very same day. Minimum withdrawal is $${site?.minWithdrawUsd ?? 50} USD across all coins, capped at ${site?.dailyWithdrawLimit ?? 3} requests per day, with a ${site?.withdrawFeePct ?? 27}% platform withdrawal rule applied and a ${site?.withdrawProcessingDays ?? 2}-day Finance processing window.`,
-                    },
-                    {
-                      q: 'How does Identity Verification (KYC) work?',
-                      a: 'Every investor sets up a clear profile photo and uploads government ID details (National ID, Passport, or Driver License), plus optional proof of financial capacity. Once approved by our Compliance Department, withdrawals are unlocked.',
-                    },
-                    {
-                      q: 'How do team referrals and 2x double daily yields work?',
-                      a: `Share your unique invite code or link from Team & Rewards. When an invited member signs up and completes an approved crypto deposit, you earn an instant ${rewardPct}% bonus ($${((2600 * rewardPct) / 100).toFixed(0)} USD on a $2,600 machine) plus ${boostDays} days of 2x double daily yields on your active units.`,
-                    },
-                    {
-                      q: 'How do I get help or reset a forgotten password?',
-                      a: 'If you forget your password, submit a request on the Sign In screen and our Technical Department will assist you. Logged-in investors can open support tickets anytime under Portfolio → Support Desk and attach pictures with their messages.',
-                    },
-                  ] as const
-                ).map((faq, idx) => {
+                {t.overview.faqs.map((faq, idx) => {
                   const isOpen = openFaqIdx === idx;
+                  const vars = {
+                    brandName,
+                    minDeposit: formatUsd(stats?.minDepositUsd ?? 650).replace('.00', ''),
+                    coinsCount: stats?.supportedCoins ?? 16,
+                    minWithdraw: site?.minWithdrawUsd ?? 50,
+                    dailyLimit: site?.dailyWithdrawLimit ?? 3,
+                    feePct: site?.withdrawFeePct ?? 27,
+                    days: site?.withdrawProcessingDays ?? 2,
+                    pct: rewardPct,
+                    exampleBonus: ((2600 * rewardPct) / 100).toFixed(0),
+                    boostDays,
+                  };
                   return (
                     <div
                       key={idx}
@@ -595,10 +593,10 @@ export function OverviewView({
                       <button
                         type="button"
                         onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-start cursor-pointer"
                       >
                         <span className="text-[11.5px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                          {faq.q}
+                          {fmt(faq.q, vars)}
                         </span>
                         <ChevronDown
                           className={`w-3.5 h-3.5 text-[#6B7280] shrink-0 transition-transform ${
@@ -608,7 +606,7 @@ export function OverviewView({
                       </button>
                       {isOpen && (
                         <div className="px-3.5 pb-3 text-[11px] text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed border-t border-[#F3F4F6] dark:border-[#1E293B] pt-2">
-                          {faq.a}
+                          {fmt(faq.a, vars)}
                         </div>
                       )}
                     </div>
@@ -630,7 +628,7 @@ export function OverviewView({
                 }}
                 className="w-full h-11 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
               >
-                {investor ? 'Browse 114 robotic machines' : 'Create investor account'}
+                {investor ? t.overview.browseMachinesBtn : t.overview.createInvestorBtn}
               </button>
             </div>
           </div>

@@ -23,14 +23,15 @@ import {
 } from 'lucide-react';
 import {
   claimRentalYield,
-  formatDateTime,
   formatUsd,
 } from '../lib/api.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type {
   EnrichedMachineRental,
   InvestorProfile,
   WalletTransaction,
 } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 import { RobotImage } from './RobotImage.tsx';
 
 interface PortfolioViewProps {
@@ -76,6 +77,7 @@ export function PortfolioView({
   onOpenAdmin,
   onSignOut,
 }: PortfolioViewProps) {
+  const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionInfo, setActionInfo] = useState<string | null>(null);
@@ -107,7 +109,10 @@ export function PortfolioView({
     const claimable = Number(rental.accruedUnclaimedYield.toFixed(2));
     if (claimable < 0.01) {
       setActionInfo(
-        `${rental.robotName} has accrued ${formatUsd(rental.accruedUnclaimedYield, 4)} so far. Instant collection unlocks automatically once live accrual reaches $0.01.`
+        fmt(t.portfolio.accrualNotReadyInfo, {
+          robotName: rental.robotName,
+          amount: formatUsd(rental.accruedUnclaimedYield, 4),
+        })
       );
       return;
     }
@@ -115,9 +120,15 @@ export function PortfolioView({
     try {
       const res = await claimRentalYield(rental.id);
       onRentalUpdated(res.rental, res.investor, res.transaction);
-      setActionInfo(`Collected ${formatUsd(res.transaction.amount)} yield into your wallet.`);
+      setActionInfo(
+        fmt(t.portfolio.collectedYieldInfo, {
+          amount: formatUsd(res.transaction.amount),
+        })
+      );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to collect yield.');
+      setActionError(
+        err instanceof Error ? translateServerMessage(err.message) : t.portfolio.errUnableCollect
+      );
     } finally {
       setBusyId(null);
     }
@@ -126,14 +137,15 @@ export function PortfolioView({
   return (
     <div className="pb-6 space-y-5">
       <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2">
-        <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-          Investor Portfolio
+        <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
+          {t.portfolio.headerTitle}
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          <LanguageSelector variant="compact" />
           <button
             type="button"
             onClick={onOpenNotifications}
-            aria-label="Notifications"
+            aria-label={t.notifications.headerTitle}
             className="relative w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
           >
             <Bell className="w-4 h-4" />
@@ -148,7 +160,7 @@ export function PortfolioView({
             onClick={onOpenAccount}
             className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
           >
-            Settings
+            {t.portfolio.settings}
           </button>
         </div>
       </header>
@@ -199,14 +211,14 @@ export function PortfolioView({
             }`}
           >
             {investor.role === 'master_admin'
-              ? 'EXEC OPS'
+              ? t.portfolio.execOpsBadge
               : investor.role === 'admin'
                 ? investor.department
-                  ? investor.department.toUpperCase()
-                  : 'CORP OPS'
+                  ? t.enums.departments[investor.department].toUpperCase()
+                  : t.portfolio.corpOpsBadge
                 : investor.role === 'moderator'
-                  ? 'COMPLIANCE'
-                  : investor.kycStatus.toUpperCase()}
+                  ? t.portfolio.complianceBadge
+                  : t.enums.kycStatuses[investor.kycStatus].toUpperCase()}
           </span>
         </button>
 
@@ -214,7 +226,7 @@ export function PortfolioView({
         <button
           type="button"
           onClick={onOpenReferrals}
-          className={`w-full text-left rounded-2xl border p-3.5 flex items-center justify-between gap-3 cursor-pointer ${
+          className={`w-full text-start rounded-2xl border p-3.5 flex items-center justify-between gap-3 cursor-pointer ${
             doubleBoostActive
               ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/40'
               : 'border-[#BFDBFE] dark:border-[#1E3A8A] bg-[#EFF6FF]/70 dark:bg-[#0F172A]'
@@ -231,17 +243,22 @@ export function PortfolioView({
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
                 {doubleBoostActive
-                  ? '2x Double Daily Yield Active!'
-                  : 'Team & Referral Rewards'}
+                  ? t.portfolio.doubleYieldActive
+                  : t.portfolio.teamReferralRewards}
               </p>
               <p className="text-[11px] text-[#4B5563] dark:text-[#94A3B8] truncate">
                 {doubleBoostActive
-                  ? `Boosted payouts until ${formatDateTime(investor.doubleYieldActiveUntil!)}`
-                  : `Code ${investor.referralCode} · Earned ${formatUsd(investor.referralBonusEarned)}`}
+                  ? fmt(t.portfolio.boostedUntil, {
+                      date: formatDateTime(investor.doubleYieldActiveUntil!),
+                    })
+                  : fmt(t.portfolio.codeEarnedSub, {
+                      code: investor.referralCode,
+                      amount: formatUsd(investor.referralBonusEarned),
+                    })}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8] shrink-0" />
+          <ChevronRight className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8] shrink-0 rtl:rotate-180" />
         </button>
 
         {/* Verification Action Banner when not yet verified */}
@@ -249,23 +266,23 @@ export function PortfolioView({
           <button
             type="button"
             onClick={onOpenVerification}
-            className="w-full text-left rounded-2xl border border-[#FDE68A] dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/40 p-3.5 flex items-center justify-between gap-3 cursor-pointer"
+            className="w-full text-start rounded-2xl border border-[#FDE68A] dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/40 p-3.5 flex items-center justify-between gap-3 cursor-pointer"
           >
             <div className="min-w-0">
               <p className="text-xs font-bold text-amber-950 dark:text-amber-100">
                 {investor.kycStatus === 'pending'
-                  ? 'KYC Verification Under Review'
+                  ? t.portfolio.kycReviewTitle
                   : investor.kycStatus === 'rejected'
-                    ? 'Verification Declined — Update Records'
-                    : 'Verify Identity & Profile Photo'}
+                    ? t.portfolio.kycDeclinedTitle
+                    : t.portfolio.kycVerifyTitle}
               </p>
               <p className="text-[11px] text-amber-900 dark:text-amber-200 mt-0.5">
                 {investor.kycStatus === 'pending'
-                  ? 'Waiting for Compliance Department sign-off on your uploaded ID.'
-                  : 'Submit photo, ID & optional financial proof to unlock withdrawals.'}
+                  ? t.portfolio.kycReviewSub
+                  : t.portfolio.kycVerifySub}
               </p>
             </div>
-            <ChevronRight className="w-4 h-4 text-amber-800 dark:text-amber-300 shrink-0" />
+            <ChevronRight className="w-4 h-4 text-amber-800 dark:text-amber-300 shrink-0 rtl:rotate-180" />
           </button>
         )}
 
@@ -284,16 +301,14 @@ export function PortfolioView({
                   <ShieldCheck className="w-4 h-4 text-[#93C5FD]" />
                 )}
               </div>
-              <div className="text-left">
-                <p className="text-xs font-bold">
-                  Open Corporate Department Console
-                </p>
+              <div className="text-start">
+                <p className="text-xs font-bold">{t.portfolio.openConsoleTitle}</p>
                 <p className="text-[10.5px] text-[#C7D2FE]">
-                  Finance, Compliance, Technical, Support &amp; Fleet Operations
+                  {t.portfolio.openConsoleSub}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#C7D2FE]" />
+            <ChevronRight className="w-4 h-4 text-[#C7D2FE] rtl:rotate-180" />
           </button>
         )}
 
@@ -302,14 +317,16 @@ export function PortfolioView({
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[10px] tracking-[0.12em] uppercase text-[#9CA3AF]">
-                Available Wallet Balance
+                {t.portfolio.availableBalance}
               </p>
               <p className="mt-1 text-3xl font-bold font-mono tabular-nums">
                 {formatUsd(investor.walletBalance)}
               </p>
               {investor.heldBalance > 0 && (
                 <p className="mt-1 text-[11px] font-mono text-[#FBBF24]">
-                  Held in Pending Withdrawal: {formatUsd(investor.heldBalance)}
+                  {fmt(t.portfolio.heldInWithdrawal, {
+                    amount: formatUsd(investor.heldBalance),
+                  })}
                 </p>
               )}
             </div>
@@ -325,7 +342,7 @@ export function PortfolioView({
               className="h-11 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span>Deposit</span>
+              <span>{t.portfolio.deposit}</span>
             </button>
             <button
               type="button"
@@ -333,14 +350,14 @@ export function PortfolioView({
               className="h-11 rounded-xl border border-[#374151] hover:border-[#6B7280] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Withdraw</span>
+              <span>{t.portfolio.withdraw}</span>
             </button>
           </div>
 
           <div className="pt-3 border-t border-white/10 grid grid-cols-2 gap-3 text-xs">
             <div>
               <p className="text-[9.5px] tracking-[0.12em] uppercase text-[#9CA3AF]">
-                In Active Units
+                {t.portfolio.inActiveUnits}
               </p>
               <p className="mt-0.5 font-mono font-semibold tabular-nums">
                 {formatUsd(capitalDeployed)}
@@ -348,10 +365,11 @@ export function PortfolioView({
             </div>
             <div>
               <p className="text-[9.5px] tracking-[0.12em] uppercase text-[#9CA3AF]">
-                Daily Yield Rate
+                {t.portfolio.dailyYieldRate}
               </p>
               <p className="mt-0.5 font-mono font-semibold tabular-nums text-[#34D399]">
-                {formatUsd(dailyYieldToday)}/d{doubleBoostActive ? ' (2x)' : ''}
+                {formatUsd(dailyYieldToday)}/{t.common.dayShort}
+                {doubleBoostActive ? ' (2x)' : ''}
               </p>
             </div>
           </div>
@@ -362,11 +380,11 @@ export function PortfolioView({
           <button
             type="button"
             onClick={onBrowseMachines}
-            className="p-3 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-1 text-[#6B7280] dark:text-[#94A3B8] text-[10.5px]">
               <Layers className="w-3 h-3" />
-              <span>Active</span>
+              <span>{t.portfolio.activeLabel}</span>
             </div>
             <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
               {activeRentals.reduce((s, r) => s + r.quantity, 0)}
@@ -376,11 +394,11 @@ export function PortfolioView({
           <button
             type="button"
             onClick={onOpenActivity}
-            className="p-3 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-1 text-[#6B7280] dark:text-[#94A3B8] text-[10.5px]">
               <TrendingUp className="w-3 h-3 text-[#059669] dark:text-[#34D399]" />
-              <span>Paid out</span>
+              <span>{t.portfolio.paidOutLabel}</span>
             </div>
             <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#059669] dark:text-[#34D399]">
               {formatUsd(investor.totalYieldCollected)}
@@ -390,11 +408,11 @@ export function PortfolioView({
           <button
             type="button"
             onClick={onOpenActivity}
-            className="p-3 text-left hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
+            className="p-3 text-start hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/60 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-1 text-[#6B7280] dark:text-[#94A3B8] text-[10.5px]">
               <CheckCircle2 className="w-3 h-3" />
-              <span>Settled</span>
+              <span>{t.portfolio.settledLabel}</span>
             </div>
             <p className="mt-1 text-base font-bold font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
               {completedRentals.length}
@@ -407,12 +425,14 @@ export function PortfolioView({
           <button
             type="button"
             onClick={onOpenActivity}
-            className="w-full text-left rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3.5 space-y-2 cursor-pointer"
+            className="w-full text-start rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3.5 space-y-2 cursor-pointer"
           >
             <p className="text-xs font-bold text-amber-950 dark:text-amber-100 inline-flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
               <span>
-                {pendingTransfers.length} Transfer{pendingTransfers.length > 1 ? 's' : ''} Pending Finance Dept Approval
+                {fmt(t.portfolio.pendingTransfersNotice, {
+                  count: pendingTransfers.length,
+                })}
               </span>
             </p>
             {pendingTransfers.map((tx) => (
@@ -450,12 +470,12 @@ export function PortfolioView({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Rented machines
+                {t.portfolio.rentedMachines}
               </h2>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
                 {rentals.length === 0
-                  ? 'No active contracts yet'
-                  : `${rentals.length} active unit contract${rentals.length === 1 ? '' : 's'}`}
+                  ? t.portfolio.noActiveContracts
+                  : fmt(t.portfolio.activeContractsCount, { count: rentals.length })}
               </p>
             </div>
             <button
@@ -463,7 +483,7 @@ export function PortfolioView({
               onClick={onBrowseMachines}
               className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
             >
-              + Rent unit
+              {t.portfolio.rentUnitBtn}
             </button>
           </div>
 
@@ -475,19 +495,18 @@ export function PortfolioView({
                 <Bot className="w-5 h-5" />
               </div>
               <p className="mt-3 text-sm font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                No units yet
+                {t.portfolio.noUnitsYet}
               </p>
               <p className="mt-1 text-xs text-[#6B7280] dark:text-[#94A3B8] max-w-[260px] mx-auto leading-relaxed">
-                Lease a Nexora AI machine from the fleet catalog to start earning live
-                daily returns.
+                {t.portfolio.noUnitsDesc}
               </p>
               <button
                 type="button"
                 onClick={onBrowseMachines}
                 className="mt-4 px-5 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <span>Browse the fleet</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>{t.portfolio.browseFleetBtn}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </button>
             </div>
           ) : (
@@ -525,7 +544,8 @@ export function PortfolioView({
                           {rental.quantity}x {rental.robotName}
                         </h3>
                         <p className="text-[11px] font-mono tabular-nums text-[#059669] dark:text-[#34D399] mt-0.5 font-semibold">
-                          {formatUsd(effectiveDaily)}/day · {rental.status}
+                          {formatUsd(effectiveDaily)}/{t.common.dayShort} ·{' '}
+                          {t.enums.rentalStatuses[rental.status]}
                         </p>
                       </div>
                     </div>
@@ -533,13 +553,16 @@ export function PortfolioView({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[10.5px]">
                         <span className="text-[#6B7280] dark:text-[#94A3B8]">
-                          Live Accrued:{' '}
+                          {t.portfolio.liveAccrued}{' '}
                           <strong className="font-mono text-[#059669] dark:text-[#34D399]">
                             {formatUsd(rental.accruedUnclaimedYield, 4)}
                           </strong>
                         </span>
                         <span className="font-mono tabular-nums font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                          Day {rental.daysElapsed} / {rental.cycleDays}
+                          {fmt(t.portfolio.dayProgress, {
+                            elapsed: rental.daysElapsed,
+                            cycle: rental.cycleDays,
+                          })}
                         </span>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] dark:bg-[#1E293B] overflow-hidden">
@@ -563,10 +586,14 @@ export function PortfolioView({
                       <Coins className="w-3.5 h-3.5" />
                       <span>
                         {isBusy
-                          ? 'Collecting yield...'
+                          ? t.portfolio.collectingYield
                           : canClaim
-                            ? `Collect ${formatUsd(claimable)} to Wallet`
-                            : `Accruing live (${formatUsd(rental.accruedUnclaimedYield, 4)} · $0.01 min)`}
+                            ? fmt(t.portfolio.collectToWallet, {
+                                amount: formatUsd(claimable),
+                              })
+                            : fmt(t.portfolio.accruingLiveMin, {
+                                amount: formatUsd(rental.accruedUnclaimedYield, 4),
+                              })}
                       </span>
                     </button>
                   </div>
@@ -580,21 +607,21 @@ export function PortfolioView({
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-              Recent activity
+              {t.portfolio.recentActivity}
             </h2>
             <button
               type="button"
               onClick={onOpenActivity}
               className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] inline-flex items-center gap-0.5 cursor-pointer"
             >
-              <span>View all</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <span>{t.portfolio.viewAll}</span>
+              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </button>
           </div>
 
           {recentTx.length === 0 ? (
             <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-5 text-center text-xs text-[#6B7280] dark:text-[#94A3B8]">
-              Wallet activity will appear here.
+              {t.portfolio.noActivityYet}
             </div>
           ) : (
             <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] divide-y divide-[#F3F4F6] dark:divide-[#1E293B]">
@@ -608,14 +635,15 @@ export function PortfolioView({
                     key={tx.id}
                     type="button"
                     onClick={onOpenActivity}
-                    className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/50 transition-colors cursor-pointer"
+                    className="w-full text-start px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F9FAFB] dark:hover:bg-[#1E293B]/50 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
                         {tx.reference}
                       </p>
                       <p className="text-[10.5px] font-mono text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
-                        {tx.status.toUpperCase()} · {formatDateTime(tx.createdAt)}
+                        {t.enums.txStatuses[tx.status].toUpperCase()} ·{' '}
+                        {formatDateTime(tx.createdAt)}
                       </p>
                     </div>
                     <span
@@ -648,9 +676,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <Gift className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
-              <span>Team & Referral Rewards</span>
+              <span>{t.portfolio.menuReferrals}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -661,10 +689,13 @@ export function PortfolioView({
             <span className="inline-flex items-center gap-3">
               <Bell className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
               <span>
-                Notifications Inbox{unreadNotifications > 0 ? ` (${unreadNotifications} new)` : ''}
+                {t.portfolio.menuNotifications}
+                {unreadNotifications > 0
+                  ? ` ${fmt(t.portfolio.newBadgeCount, { count: unreadNotifications })}`
+                  : ''}
               </span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -674,9 +705,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <BadgeCheck className="w-4 h-4 text-[#059669] dark:text-[#34D399]" />
-              <span>Identity Verification & Financial Proof</span>
+              <span>{t.portfolio.menuVerification}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -686,9 +717,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <ArrowDownLeft className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
-              <span>Deposit crypto (Binance coins)</span>
+              <span>{t.portfolio.menuDeposit}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -698,9 +729,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <FileText className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8]" />
-              <span>Transaction history</span>
+              <span>{t.portfolio.menuHistory}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -711,11 +742,13 @@ export function PortfolioView({
             <span className="inline-flex items-center gap-3">
               <Headphones className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
               <span>
-                Support Desk &amp; Help Tickets
-                {openSupportTicketsCount > 0 ? ` (${openSupportTicketsCount} active)` : ''}
+                {t.portfolio.menuSupport}
+                {openSupportTicketsCount > 0
+                  ? ` ${fmt(t.portfolio.activeBadgeCount, { count: openSupportTicketsCount })}`
+                  : ''}
               </span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -725,9 +758,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <Settings className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8]" />
-              <span>Profile photo, theme &amp; app install</span>
+              <span>{t.portfolio.menuAccount}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
 
           <button
@@ -737,9 +770,9 @@ export function PortfolioView({
           >
             <span className="inline-flex items-center gap-3">
               <LogOut className="w-4 h-4" />
-              <span>Sign out</span>
+              <span>{t.common.signOut}</span>
             </span>
-            <ChevronRight className="w-4 h-4 text-[#9CA3AF]" />
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF] rtl:rotate-180" />
           </button>
         </div>
       </div>

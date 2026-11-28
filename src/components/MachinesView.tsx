@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatUsd, rentRobotMachine } from '../lib/api.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type {
   EnrichedMachineRental,
   InvestorProfile,
@@ -47,15 +48,6 @@ const CATEGORIES: Array<'All' | RobotCategory> = [
   'Service & Agri',
 ];
 
-const SHORT_CATEGORY: Record<'All' | RobotCategory, string> = {
-  All: 'All',
-  'Warehouse & Logistics': 'Logistics',
-  'Humanoid AI': 'Humanoid',
-  'Precision Assembly': 'Assembly',
-  'Autonomous Inspection': 'Inspection',
-  'Service & Agri': 'Service & Agri',
-};
-
 export function MachinesView({
   robots,
   investor,
@@ -68,6 +60,7 @@ export function MachinesView({
   onRequireAuth,
   onViewPortfolio,
 }: MachinesViewProps) {
+  const { t, fmt, translateServerMessage } = useI18n();
   const [category, setCategory] = useState<'All' | RobotCategory>('All');
   const [search, setSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(24);
@@ -158,7 +151,11 @@ export function MachinesView({
       setSelectedRobot(result.robot);
       setConfirmedRental(result.rental);
     } catch (err) {
-      setRentalError(err instanceof Error ? err.message : 'Unable to complete rental.');
+      setRentalError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.machines.errUnableToRent
+      );
     } finally {
       setSubmitting(false);
     }
@@ -169,11 +166,11 @@ export function MachinesView({
       <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <h1 className="text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
-            AI Fleet ({robots.length})
+            {fmt(t.machines.headerTitle, { count: robots.length })}
           </h1>
           {isDoubleActive && (
             <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399] font-mono text-[10px] font-bold">
-              2x YIELD ON
+              {t.machines.doubleYieldOn}
             </span>
           )}
         </div>
@@ -192,20 +189,20 @@ export function MachinesView({
             onClick={onRequireAuth}
             className="px-3.5 py-1.5 rounded-lg bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Sign in
+            {t.common.signIn}
           </button>
         )}
       </header>
 
       <div className="px-4 space-y-4">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#94A3B8] absolute start-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search machine model or hub..."
-            className="w-full h-10 pl-9 pr-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+            placeholder={t.machines.searchPlaceholder}
+            className="w-full h-10 ps-9 pe-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
           />
         </div>
 
@@ -223,7 +220,7 @@ export function MachinesView({
                     : 'bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
-                {SHORT_CATEGORY[cat]}
+                {t.enums.robotCategories[cat]}
               </button>
             );
           })}
@@ -241,7 +238,7 @@ export function MachinesView({
         ) : filteredRobots.length === 0 ? (
           <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-10 text-center">
             <p className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-              No units match your filter
+              {t.machines.noMatch}
             </p>
             <button
               type="button"
@@ -251,17 +248,19 @@ export function MachinesView({
               }}
               className="mt-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] underline cursor-pointer"
             >
-              Show all machines
+              {t.machines.showAllMachines}
             </button>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
               <span>
-                Showing <strong className="text-[#0F172A] dark:text-[#F8FAFC]">{visibleRobots.length}</strong> of{' '}
-                <strong className="text-[#0F172A] dark:text-[#F8FAFC]">{filteredRobots.length}</strong> deployed units
+                {fmt(t.machines.showingCount, {
+                  visible: visibleRobots.length,
+                  total: filteredRobots.length,
+                })}
               </span>
-              <span>Invest in 1, 2, or more units</span>
+              <span>{t.machines.multiUnitHint}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -297,7 +296,10 @@ export function MachinesView({
                     <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
                       <div>
                         <p className="text-[10px] font-mono text-[#64748B] dark:text-[#94A3B8] truncate">
-                          {robot.modelCode} · {robot.availableUnits > 0 ? `${robot.availableUnits} open` : 'Leased'}
+                          {robot.modelCode} ·{' '}
+                          {robot.availableUnits > 0
+                            ? fmt(t.common.openUnit, { count: robot.availableUnits })
+                            : t.common.leased}
                         </p>
                         <h2 className="mt-0.5 truncate text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                           {robot.name}
@@ -319,10 +321,10 @@ export function MachinesView({
                           </span>
                         </div>
                         <p className="font-mono tabular-nums text-[10px] text-[#64748B] dark:text-[#94A3B8]">
-                          {formatUsd(effectiveDaily)}/day · {robot.cycleDays}d
+                          {formatUsd(effectiveDaily)}/{t.common.dayShort} · {robot.cycleDays}{t.common.dayShort}
                         </p>
                         <p className="font-mono tabular-nums text-[10px] text-[#2563EB] dark:text-[#60A5FA] font-semibold truncate">
-                          Invite: +{formatUsd(refBonus)}
+                          {fmt(t.machines.inviteTag, { amount: formatUsd(refBonus) })}
                         </p>
                       </div>
                     </div>
@@ -338,14 +340,16 @@ export function MachinesView({
                   onClick={() => setVisibleLimit((prev) => prev + 24)}
                   className="h-10 rounded-xl bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Load {Math.min(24, filteredRobots.length - visibleRobots.length)} more
+                  {fmt(t.machines.loadMore, {
+                    count: Math.min(24, filteredRobots.length - visibleRobots.length),
+                  })}
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisibleLimit(filteredRobots.length)}
                   className="h-10 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer"
                 >
-                  Show all ({filteredRobots.length})
+                  {fmt(t.machines.showAllCount, { count: filteredRobots.length })}
                 </button>
               </div>
             )}
@@ -377,7 +381,7 @@ export function MachinesView({
               <button
                 type="button"
                 onClick={closeMachineSheet}
-                aria-label="Close"
+                aria-label={t.common.close}
                 className="w-9 h-9 rounded-full border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#475569] dark:text-[#CBD5E1] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -390,19 +394,17 @@ export function MachinesView({
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                  Machine Rental Activated
+                  {t.machines.rentalActivatedTitle}
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-[#CBD5E1] leading-relaxed">
-                  You rented{' '}
-                  <strong>
-                    {confirmedRental.quantity}x {confirmedRental.robotName}
-                  </strong>
-                  . Daily payout of{' '}
-                  <strong className="font-mono">
-                    {formatUsd(confirmedRental.effectiveDailyPayout)}/day
-                  </strong>{' '}
-                  {confirmedRental.yieldMultiplier > 1 ? '(2x Boost Active) ' : ''}
-                  runs across a {confirmedRental.cycleDays}-day operating cycle.
+                  {fmt(t.machines.rentalActivatedBody, {
+                    quantity: confirmedRental.quantity,
+                    robotName: confirmedRental.robotName,
+                    payout: formatUsd(confirmedRental.effectiveDailyPayout),
+                    boostTag:
+                      confirmedRental.yieldMultiplier > 1 ? t.machines.boostActiveTag : '',
+                    cycleDays: confirmedRental.cycleDays,
+                  })}
                 </p>
                 <div className="flex flex-col gap-2 pt-2">
                   <button
@@ -413,14 +415,14 @@ export function MachinesView({
                     }}
                     className="w-full h-11 rounded-xl bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                   >
-                    Open Portfolio & Track Yield
+                    {t.machines.openPortfolioBtn}
                   </button>
                   <button
                     type="button"
                     onClick={closeMachineSheet}
                     className="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#334155] text-[#0F172A] dark:text-[#F8FAFC] text-xs font-semibold cursor-pointer"
                   >
-                    Back to fleet
+                    {t.machines.backToFleetBtn}
                   </button>
                 </div>
               </div>
@@ -449,7 +451,7 @@ export function MachinesView({
                 <dl className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#1E293B] p-3.5 text-xs">
                   <div>
                     <dt className="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
-                      Neural Core
+                      {t.machines.neuralCore}
                     </dt>
                     <dd className="font-medium text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                       {selectedRobot.specs.neuralCore}
@@ -457,7 +459,7 @@ export function MachinesView({
                   </div>
                   <div>
                     <dt className="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
-                      Autonomy
+                      {t.machines.autonomy}
                     </dt>
                     <dd className="font-medium text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                       {selectedRobot.specs.autonomyLevel}
@@ -465,7 +467,7 @@ export function MachinesView({
                   </div>
                   <div>
                     <dt className="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
-                      Payload
+                      {t.machines.payload}
                     </dt>
                     <dd className="font-medium text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                       {selectedRobot.specs.payloadCapacity}
@@ -473,7 +475,7 @@ export function MachinesView({
                   </div>
                   <div>
                     <dt className="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
-                      Uptime SLA
+                      {t.machines.uptimeSla}
                     </dt>
                     <dd className="font-medium text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                       {selectedRobot.specs.uptimeSla}
@@ -485,32 +487,32 @@ export function MachinesView({
                 <div className="rounded-xl border border-[#BFDBFE] dark:border-[#1E3A8A] bg-[#EFF6FF] dark:bg-[#0F172A] p-3 flex items-center gap-2.5 text-xs">
                   <Gift className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
                   <p className="text-[11px] text-[#1E3A8A] dark:text-[#93C5FD] leading-snug">
-                    Team invite bonus:{' '}
-                    <strong>
-                      +
-                      {formatUsd(
+                    {fmt(t.machines.teamInviteBonus, {
+                      amount: formatUsd(
                         typeof selectedRobot.referralBonusUsd === 'number'
                           ? selectedRobot.referralBonusUsd
                           : (selectedRobot.rentalPrice * rewardPct) / 100
-                      )}
-                    </strong>{' '}
-                    cash + <strong>2x daily yields</strong> when your invitee deposits.
+                      ),
+                    })}
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] px-4 py-3">
                   <div>
                     <p className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-                      Units to rent
+                      {t.machines.unitsToRent}
                     </p>
                     <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                      {selectedRobot.availableUnits} of {selectedRobot.totalUnits} open · Invest across multiple units
+                      {fmt(t.machines.unitsOpenHint, {
+                        available: selectedRobot.availableUnits,
+                        total: selectedRobot.totalUnits,
+                      })}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      aria-label="Decrease quantity"
+                      aria-label={t.machines.decreaseQty}
                       disabled={quantity <= 1}
                       onClick={() => {
                         setRentalError(null);
@@ -525,7 +527,7 @@ export function MachinesView({
                     </span>
                     <button
                       type="button"
-                      aria-label="Increase quantity"
+                      aria-label={t.machines.increaseQty}
                       disabled={quantity >= selectedRobot.availableUnits}
                       onClick={() => {
                         setRentalError(null);
@@ -553,7 +555,7 @@ export function MachinesView({
                       <dl className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] p-3.5 space-y-2 text-xs">
                         <div className="flex justify-between">
                           <dt className="text-[#64748B] dark:text-[#94A3B8]">
-                            Rental Allocation
+                            {t.machines.rentalAllocation}
                           </dt>
                           <dd className="font-mono font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
                             {formatUsd(totalCost)}
@@ -561,16 +563,20 @@ export function MachinesView({
                         </div>
                         <div className="flex justify-between">
                           <dt className="text-[#64748B] dark:text-[#94A3B8]">
-                            Daily Yield ({selectedRobot.dailyReturnRate.toFixed(2)}%
-                            {isDoubleActive ? ' × 2x' : ''})
+                            {fmt(t.machines.dailyYieldLabel, {
+                              rate: selectedRobot.dailyReturnRate.toFixed(2),
+                              boostSuffix: isDoubleActive ? ' × 2x' : '',
+                            })}
                           </dt>
                           <dd className="font-mono font-semibold tabular-nums text-[#047857] dark:text-[#34D399]">
-                            {formatUsd(dailyPayout)} / day
+                            {formatUsd(dailyPayout)} / {t.common.dayShort}
                           </dd>
                         </div>
                         <div className="flex justify-between">
                           <dt className="text-[#64748B] dark:text-[#94A3B8]">
-                            Base {selectedRobot.cycleDays}d Return
+                            {fmt(t.machines.baseCycleReturn, {
+                              days: selectedRobot.cycleDays,
+                            })}
                           </dt>
                           <dd className="font-mono font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
                             {formatUsd(projected)}
@@ -580,7 +586,7 @@ export function MachinesView({
                           <div className="pt-2 border-t border-[#F1F5F9] dark:border-[#1E293B] flex justify-between">
                             <dt className="inline-flex items-center gap-1.5 text-[#64748B] dark:text-[#94A3B8]">
                               <Wallet className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" />
-                              Wallet Balance
+                              {t.machines.walletBalance}
                             </dt>
                             <dd className="font-mono font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
                               {formatUsd(investor.walletBalance)}
@@ -607,7 +613,7 @@ export function MachinesView({
                           }}
                           className="w-full h-12 rounded-xl bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                         >
-                          Sign in or Create Account to Rent
+                          {t.machines.signInOrRegisterToRent}
                         </button>
                       ) : shortfall > 0 ? (
                         <button
@@ -618,7 +624,9 @@ export function MachinesView({
                           }}
                           className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold cursor-pointer"
                         >
-                          Deposit Crypto ({formatUsd(shortfall)} needed)
+                          {fmt(t.machines.depositCryptoNeeded, {
+                            amount: formatUsd(shortfall),
+                          })}
                         </button>
                       ) : (
                         <button
@@ -628,8 +636,10 @@ export function MachinesView({
                           className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                         >
                           {submitting
-                            ? 'Activating rental...'
-                            : `Confirm Rental · ${formatUsd(totalCost)}`}
+                            ? t.machines.activatingRental
+                            : fmt(t.machines.confirmRental, {
+                                amount: formatUsd(totalCost),
+                              })}
                         </button>
                       )}
                     </>
