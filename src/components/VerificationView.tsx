@@ -13,6 +13,7 @@ import { submitVerificationRecords } from '../lib/api.ts';
 import { useI18n } from '../lib/i18n.tsx';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
 import type { IdentityDocType, InvestorProfile } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface VerificationViewProps {
   investor: InvestorProfile;
@@ -85,7 +86,11 @@ export function VerificationView({
       const dataUrl = await compressImageToDataUrl(file, maxDim, 0.82);
       setter(dataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to read image file.');
+      setError(
+        err instanceof Error
+          ? translateServerMessage(err.message)
+          : t.verification.errSubmit
+      );
     }
   };
 
@@ -136,23 +141,26 @@ export function VerificationView({
 
   return (
     <div className="pb-8 space-y-4">
-      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t.common.back}
-          className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            {t.verification.headerTitle}
-          </h1>
-          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-            {t.verification.headerSub}
-          </p>
+      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t.common.back}
+            className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
+              {t.verification.headerTitle}
+            </h1>
+            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
+              {t.verification.headerSub}
+            </p>
+          </div>
         </div>
+        <LanguageSelector variant="compact" />
       </header>
 
       <div className="px-4 space-y-4">

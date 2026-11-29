@@ -810,6 +810,21 @@ export const it: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/g · Inv. +{bonus}',
     rentalRowSummary: '{owner} · {payout}/g ({multiplier}x)',
     errReplyRequired: 'Inserisci una risposta o allega un’immagine PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'Archiviazione locale container attiva ({mode})',
+    storageLocalWarningDesc:
+      'Gli account restano attivi ricaricando la pagina su questo server, ma i riavvii del container ripristinano il database iniziale se non sono configurati DATABASE_URL o SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Usa Backup sotto per esportare o ripristinare.',
+    storageHostedTitle: 'Database cloud permanente attivo ({mode})',
+    storageHostedDesc:
+      'Tutti gli account creati da Operazioni e dagli utenti sono salvati in modo permanente fuori dal container.',
+    exportBackupBtn: 'Esporta Backup JSON',
+    importBackupBtn: 'Ripristina Backup JSON',
+    exportingBackup: 'Esportazione...',
+    importingBackup: 'Ripristino...',
+    fbBackupExported: 'Backup completo scaricato ({count} account).',
+    fbBackupRestored: 'Backup ripristinato ({count} account).',
+    errBackupFailed: 'Impossibile elaborare il backup del database.',
+    loadMoreFleet: 'Carica altri {count}',
+    showAllFleet: 'Mostra tutti ({count})',
   },
   news: {
     headerTitle: 'Aggiornamenti Flotta',

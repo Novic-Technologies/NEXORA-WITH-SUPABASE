@@ -32,6 +32,7 @@ import type {
   SiteConfig,
   WalletTransaction,
 } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface CryptoWalletViewProps {
   investor: InvestorProfile;
@@ -351,22 +352,25 @@ export function CryptoWalletView({
 
   return (
     <div className="pb-6 space-y-4">
-      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center gap-3">
-        {onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t.common.back}
-            className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-          </button>
-        )}
-        <div className="min-w-0">
-          <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            {t.wallet.headerTitle}
-          </h1>
+      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t.common.back}
+              className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
+              {t.wallet.headerTitle}
+            </h1>
+          </div>
         </div>
+        <LanguageSelector variant="compact" />
       </header>
 
       <div className="px-4 space-y-4">
@@ -547,7 +551,7 @@ export function CryptoWalletView({
             <div className="bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  3. Deposit Address ({selectedCoin.symbol})
+                  {fmt(t.wallet.depositAddressStep, { symbol: selectedCoin.symbol })}
                 </p>
                 <span className="text-[10.5px] font-mono text-[#2563EB] dark:text-[#60A5FA]">
                   {selectedNetwork.networkCode}
@@ -566,7 +570,7 @@ export function CryptoWalletView({
                 </div>
                 <p className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
                   <QrCode className="w-3 h-3" />
-                  <span>Scan QR in Binance or wallet app</span>
+                  <span>{t.wallet.scanQrHint}</span>
                 </p>
 
                 <div className="mt-3 w-full space-y-2">
@@ -584,12 +588,12 @@ export function CryptoWalletView({
                     {copiedField === 'address' ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-[#34D399]" />
-                        <span>Address copied</span>
+                        <span>{t.wallet.addressCopied}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        <span>Copy deposit address</span>
+                        <span>{t.wallet.copyAddress}</span>
                       </>
                     )}
                   </button>
@@ -599,14 +603,14 @@ export function CryptoWalletView({
                   <div className="mt-3 w-full pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                        Destination Tag / Memo (Required)
+                        {t.wallet.memoRequiredLabel}
                       </span>
                       <button
                         type="button"
                         onClick={() => handleCopy('memo', selectedNetwork.memo!)}
                         className="font-mono font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer py-1 px-2"
                       >
-                        {copiedField === 'memo' ? 'Copied' : 'Copy Memo'}
+                        {copiedField === 'memo' ? t.common.copied : t.wallet.copyMemo}
                       </button>
                     </div>
                     <p className="font-mono text-xs text-[#111827] dark:text-[#F8FAFC] bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#334155] rounded-xl px-3 py-2 text-center select-all">
@@ -619,10 +623,12 @@ export function CryptoWalletView({
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 p-3 flex items-start gap-2 text-[11px] text-amber-900 dark:text-amber-200">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                 <p className="leading-relaxed">
-                  Send only <strong>{selectedCoin.symbol}</strong> over{' '}
-                  <strong>{selectedNetwork.networkName}</strong>. Minimum deposit{' '}
-                  <strong>{formatUsd(minDepositFloor)}</strong> (least expensive active fleet unit) ·{' '}
-                  {selectedNetwork.confirmations}.
+                  {fmt(t.wallet.depositWarning, {
+                    symbol: selectedCoin.symbol,
+                    networkName: selectedNetwork.networkName,
+                    minDeposit: formatUsd(minDepositFloor),
+                    confirmations: selectedNetwork.confirmations,
+                  })}
                 </p>
               </div>
             </div>
@@ -634,11 +640,11 @@ export function CryptoWalletView({
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  4. Submit Deposit Proof
+                  {t.wallet.submitProofStep}
                 </p>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#D97706] dark:text-[#FBBF24] bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-md">
                   <Clock className="w-3 h-3" />
-                  Finance Dept Approval
+                  {t.wallet.financeApprovalBadge}
                 </span>
               </div>
 
@@ -647,10 +653,12 @@ export function CryptoWalletView({
                   htmlFor="app-deposit-amt"
                   className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1"
                 >
-                  Amount Sent (USD equivalent · Min {formatUsd(minDepositFloor)})
+                  {fmt(t.wallet.amountSentLabel, {
+                    minDeposit: formatUsd(minDepositFloor),
+                  })}
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-xs font-mono text-[#6B7280] dark:text-[#94A3B8]">
                     $
                   </span>
                   <input
@@ -663,7 +671,7 @@ export function CryptoWalletView({
                       setDepositAmount(e.target.value);
                       setError(null);
                     }}
-                    className="w-full h-11 pl-7 pr-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono tabular-nums text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full h-11 ps-7 pe-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono tabular-nums text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                 </div>
                 <div className="mt-2 grid grid-cols-4 gap-1.5">
@@ -688,7 +696,7 @@ export function CryptoWalletView({
                   htmlFor="app-deposit-hash"
                   className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1"
                 >
-                  Transaction Hash / TXID
+                  {t.wallet.txHashLabel}
                 </label>
                 <input
                   id="app-deposit-hash"
@@ -698,7 +706,7 @@ export function CryptoWalletView({
                     setTxHash(e.target.value);
                     setError(null);
                   }}
-                  placeholder="Paste blockchain TXID from Binance"
+                  placeholder={t.wallet.txHashPlaceholder}
                   className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-[11px] text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
               </div>
@@ -708,7 +716,7 @@ export function CryptoWalletView({
                   {receiptImageUrl ? (
                     <img
                       src={receiptImageUrl}
-                      alt="Transfer receipt"
+                      alt={t.wallet.receiptAttached}
                       className="w-11 h-11 rounded-lg object-cover shrink-0"
                     />
                   ) : (
@@ -718,9 +726,7 @@ export function CryptoWalletView({
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                      {receiptImageUrl
-                        ? 'Transfer screenshot attached (tap to replace)'
-                        : 'Attach Binance transfer screenshot (optional if TXID entered)'}
+                      {receiptImageUrl ? t.wallet.receiptAttached : t.wallet.receiptOptional}
                     </p>
                   </div>
                   <input
@@ -734,7 +740,7 @@ export function CryptoWalletView({
                   <button
                     type="button"
                     onClick={() => setReceiptImageUrl('')}
-                    aria-label="Remove screenshot"
+                    aria-label={t.wallet.removeScreenshot}
                     className="w-10 h-10 rounded-xl border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] flex items-center justify-center text-[#6B7280] hover:text-red-600 shrink-0 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -755,7 +761,7 @@ export function CryptoWalletView({
                 <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/60 px-3 py-2.5 text-[11px] text-amber-950 dark:text-amber-100 space-y-1">
                   <p className="font-semibold inline-flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-[#D97706] dark:text-[#FBBF24]" />
-                    <span>Queued for Finance Dept Approval</span>
+                    <span>{t.wallet.queuedApprovalTitle}</span>
                   </p>
                   <p>{successMsg}</p>
                 </div>
@@ -767,8 +773,8 @@ export function CryptoWalletView({
                 className="w-full h-12 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting
-                  ? 'Submitting deposit...'
-                  : `Submit ${selectedCoin.symbol} Deposit for Approval`}
+                  ? t.wallet.submittingDeposit
+                  : fmt(t.wallet.submitDepositBtn, { symbol: selectedCoin.symbol })}
               </button>
             </form>
           </div>
@@ -778,12 +784,12 @@ export function CryptoWalletView({
               <div className="rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 p-4 space-y-2.5">
                 <p className="text-xs font-bold text-amber-950 dark:text-amber-100 inline-flex items-center gap-1.5">
                   <BadgeCheck className="w-4 h-4 text-[#D97706] dark:text-[#FBBF24]" />
-                  <span>Identity Verification Required for Withdrawals</span>
+                  <span>{t.wallet.kycRequiredTitle}</span>
                 </p>
                 <p className="text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-                  Your account status is currently <strong>{investor.kycStatus}</strong>.
-                  Submit your photo and ID documents for Compliance Department approval before
-                  withdrawing.
+                  {fmt(t.wallet.kycRequiredDesc, {
+                    status: t.enums.kycStatuses[investor.kycStatus] ?? investor.kycStatus,
+                  })}
                 </p>
                 {onOpenVerification && (
                   <button
@@ -791,7 +797,7 @@ export function CryptoWalletView({
                     onClick={onOpenVerification}
                     className="px-3.5 py-2.5 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
                   >
-                    Open Verification Center →
+                    {t.wallet.openVerificationBtn}
                   </button>
                 )}
               </div>
@@ -804,11 +810,14 @@ export function CryptoWalletView({
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  3. Destination {selectedCoin.symbol} Wallet ({selectedNetwork.networkCode})
+                  {fmt(t.wallet.destWalletStep, {
+                    symbol: selectedCoin.symbol,
+                    networkCode: selectedNetwork.networkCode,
+                  })}
                 </p>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#D97706] dark:text-[#FBBF24] bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-md">
                   <Clock className="w-3 h-3" />
-                  Finance Approval
+                  {t.wallet.financeApprovalShort}
                 </span>
               </div>
 
@@ -817,7 +826,7 @@ export function CryptoWalletView({
                   htmlFor="app-withdraw-addr"
                   className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1"
                 >
-                  Recipient Wallet Address
+                  {t.wallet.recipientAddressLabel}
                 </label>
                 <input
                   id="app-withdraw-addr"
@@ -841,11 +850,12 @@ export function CryptoWalletView({
                     htmlFor="app-withdraw-memo"
                     className="block text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8] mb-1"
                   >
-                    Destination Tag / Memo (
-                    {selectedNetwork.networkCode === 'XRPL'
-                      ? 'Required for XRP'
-                      : 'Optional if required by your exchange'}
-                    )
+                    {fmt(t.wallet.memoLabel, {
+                      requirement:
+                        selectedNetwork.networkCode === 'XRPL'
+                          ? t.wallet.memoRequiredXrp
+                          : t.wallet.memoOptional,
+                    })}
                   </label>
                   <input
                     id="app-withdraw-memo"
@@ -857,8 +867,8 @@ export function CryptoWalletView({
                     }}
                     placeholder={
                       selectedNetwork.networkCode === 'XRPL'
-                        ? 'e.g. 109482751'
-                        : 'Exchange memo or tag'
+                        ? t.wallet.memoPlaceholderXrp
+                        : t.wallet.memoPlaceholderDefault
                     }
                     className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
@@ -867,16 +877,17 @@ export function CryptoWalletView({
 
               <div className="rounded-xl border border-[#BFDBFE] dark:border-[#1E3A8A] bg-[#EFF6FF] dark:bg-[#0F172A] p-3 text-[11px] text-[#1E3A8A] dark:text-[#93C5FD] space-y-1">
                 <div className="flex items-center justify-between gap-2 font-semibold">
-                  <span>Same-day yield payouts enabled</span>
+                  <span>{t.wallet.sameDayPayoutsEnabled}</span>
                   <span className="font-mono">
-                    {usedToday}/{dailyLimit} today
+                    {fmt(t.wallet.todayRatio, { used: usedToday, limit: dailyLimit })}
                   </span>
                 </div>
                 <p className="text-[10.5px] leading-relaxed">
-                  Daily yields are withdrawable the same day they reach your wallet. Min withdraw{' '}
-                  <strong>{formatUsd(effectiveMinWithdraw)}</strong> ·{' '}
-                  <strong>{withdrawFeePct}%</strong> platform rule ·{' '}
-                  <strong>{processingDays}-day</strong> processing.
+                  {fmt(t.wallet.withdrawPolicySummary, {
+                    minWithdraw: formatUsd(effectiveMinWithdraw),
+                    feePct: withdrawFeePct,
+                    days: processingDays,
+                  })}
                 </p>
               </div>
 
@@ -886,14 +897,16 @@ export function CryptoWalletView({
                     htmlFor="app-withdraw-amt"
                     className="text-[11px] font-medium text-[#6B7280] dark:text-[#94A3B8]"
                   >
-                    Withdrawal Amount (USD · Min ${effectiveMinWithdraw})
+                    {fmt(t.wallet.withdrawAmountLabel, {
+                      minWithdraw: effectiveMinWithdraw,
+                    })}
                   </label>
                   <span className="text-[10.5px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
-                    Avail: {formatUsd(investor.walletBalance)}
+                    {t.common.avail} {formatUsd(investor.walletBalance)}
                   </span>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-mono text-[#6B7280] dark:text-[#94A3B8]">
+                  <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-xs font-mono text-[#6B7280] dark:text-[#94A3B8]">
                     $
                   </span>
                   <input
@@ -906,13 +919,13 @@ export function CryptoWalletView({
                       setWithdrawAmount(e.target.value);
                       setError(null);
                     }}
-                    placeholder={`Min ${effectiveMinWithdraw}`}
-                    className="w-full h-11 pl-7 pr-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono tabular-nums text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    placeholder={`${t.common.min} ${effectiveMinWithdraw}`}
+                    className="w-full h-11 ps-7 pe-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono tabular-nums text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   />
                 </div>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   {[0.25, 0.5, 1].map((ratio) => {
-                    const label = ratio === 1 ? 'Max' : `${ratio * 100}%`;
+                    const label = ratio === 1 ? t.common.max : `${ratio * 100}%`;
                     const val = Number((investor.walletBalance * ratio).toFixed(2));
                     return (
                       <button
@@ -921,7 +934,7 @@ export function CryptoWalletView({
                         onClick={() => {
                           setError(null);
                           if (investor.walletBalance <= 0) {
-                            setError('Your available balance is $0.00. Deposit crypto or collect yield first.');
+                            setError(t.wallet.errZeroBalance);
                             return;
                           }
                           setWithdrawAmount(String(val));
@@ -938,7 +951,7 @@ export function CryptoWalletView({
               <dl className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-3 space-y-1.5 text-[11px]">
                 <div className="flex justify-between">
                   <dt className="text-[#6B7280] dark:text-[#94A3B8]">
-                    Withdrawal Rule ({withdrawFeePct}%)
+                    {fmt(t.wallet.withdrawRuleLabel, { feePct: withdrawFeePct })}
                   </dt>
                   <dd className="font-mono tabular-nums text-[#D97706] dark:text-[#FBBF24]">
                     -{formatUsd(ruleFeeUsd)}
@@ -946,20 +959,27 @@ export function CryptoWalletView({
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-[#6B7280] dark:text-[#94A3B8]">
-                    Network Fee ({selectedNetwork.networkCode})
+                    {fmt(t.wallet.networkFeeLabel, {
+                      networkCode: selectedNetwork.networkCode,
+                    })}
                   </dt>
                   <dd className="font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
                     -{formatUsd(selectedNetwork.withdrawFeeUsd)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-[#6B7280] dark:text-[#94A3B8]">Processing Window</dt>
+                  <dt className="text-[#6B7280] dark:text-[#94A3B8]">
+                    {t.wallet.processingWindowLabel}
+                  </dt>
                   <dd className="font-mono tabular-nums text-[#111827] dark:text-[#F8FAFC]">
-                    {processingDays} days · Max {dailyLimit}/day
+                    {fmt(t.wallet.processingWindowValue, {
+                      days: processingDays,
+                      limit: dailyLimit,
+                    })}
                   </dd>
                 </div>
                 <div className="pt-1.5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex justify-between font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  <dt>Estimated Net Payout</dt>
+                  <dt>{t.wallet.estimatedNetPayout}</dt>
                   <dd className="font-mono tabular-nums text-[#059669] dark:text-[#34D399]">
                     {formatUsd(netWithdraw)}
                   </dd>
@@ -978,7 +998,7 @@ export function CryptoWalletView({
                       onClick={onOpenVerification}
                       className="px-3 py-1.5 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-[10.5px] font-semibold cursor-pointer"
                     >
-                      Verify Identity Now →
+                      {t.wallet.verifyIdentityNowBtn}
                     </button>
                   )}
                   {isVerified && investor.walletBalance < effectiveMinWithdraw && (
@@ -990,7 +1010,7 @@ export function CryptoWalletView({
                       }}
                       className="px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-[10.5px] font-semibold cursor-pointer"
                     >
-                      Switch to Deposit Crypto →
+                      {t.wallet.switchToDepositBtn}
                     </button>
                   )}
                 </div>
@@ -1008,15 +1028,15 @@ export function CryptoWalletView({
                 className="w-full h-12 rounded-xl bg-[#111827] dark:bg-[#2563EB] hover:bg-[#1F2937] dark:hover:bg-[#1D4ED8] text-white text-xs font-semibold disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting
-                  ? 'Submitting request...'
+                  ? t.wallet.submittingRequest
                   : usedToday >= dailyLimit
-                    ? `Daily Limit Reached (${dailyLimit}/${dailyLimit})`
-                    : `Request ${selectedCoin.symbol} Withdrawal`}
+                    ? fmt(t.wallet.dailyLimitReachedBtn, { limit: dailyLimit })
+                    : fmt(t.wallet.requestWithdrawBtn, { symbol: selectedCoin.symbol })}
               </button>
 
               <p className="flex items-center justify-center gap-1 text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
                 <ShieldCheck className="w-3 h-3" />
-                Held safely in escrow for {processingDays}-day Finance Department settlement
+                {fmt(t.wallet.escrowFooterNotice, { days: processingDays })}
               </p>
             </form>
           </div>

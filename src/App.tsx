@@ -78,6 +78,34 @@ type AppScreen =
   | 'admin'
   | 'auth';
 
+const VALID_RESTORABLE_SCREENS: AppScreen[] = [
+  'home',
+  'rent',
+  'news',
+  'mine',
+  'wallet',
+  'activity',
+  'account',
+  'verification',
+  'notifications',
+  'referrals',
+  'support',
+  'admin',
+];
+
+function readSavedScreen(): AppScreen {
+  if (typeof window === 'undefined') return 'home';
+  try {
+    const saved = window.sessionStorage.getItem('nexora_active_screen') as AppScreen | null;
+    if (saved && VALID_RESTORABLE_SCREENS.includes(saved)) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'home';
+}
+
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
   const { t, localizeSiteConfig, translateServerMessage } = useI18n();
@@ -88,7 +116,7 @@ export default function App() {
     return (params.get('ref') || '').trim().toUpperCase();
   });
 
-  const [screen, setScreen] = useState<AppScreen>('home');
+  const [screen, setScreen] = useState<AppScreen>(() => readSavedScreen());
   const [pendingScreen, setPendingScreen] = useState<AppScreen | null>(null);
   const [authInitialMode, setAuthInitialMode] = useState<
     'signin' | 'register' | 'claim_admin'
@@ -492,6 +520,11 @@ export default function App() {
         if (unmountedRef.current) return;
         setInvestor(null);
         setAuthChecking(false);
+        setScreen((curr) =>
+          curr === 'home' || curr === 'rent' || curr === 'news' || curr === 'auth'
+            ? curr
+            : 'home'
+        );
       });
 
     return () => {
@@ -506,6 +539,15 @@ export default function App() {
       wsRef.current?.close();
     };
   }, [connectWebSocket, loadWorkspaceData, refreshSystemData, showToast, startPolling, stopPolling]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || screen === 'auth') return;
+    try {
+      window.sessionStorage.setItem('nexora_active_screen', screen);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [screen]);
 
   useEffect(() => {
     if (!showQuickSheet) return;

@@ -809,6 +809,21 @@ export const sw: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/siku · Rufaa +{bonus}',
     rentalRowSummary: '{owner} · {payout}/siku ({multiplier}x)',
     errReplyRequired: 'Andika ujumbe wa jibu au ambatisha picha ya PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'Hifadhi ya Ndani ya Kontena Iko Hai ({mode})',
+    storageLocalWarningDesc:
+      'Akaunti zinadumu ukurasa ukipakiwa tena kwenye seva hii, lakini kontena likianza upya hifadhidata hurudi mwanzo isipokuwa DATABASE_URL au SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY imewekwa. Tumia Nakala Hifadhi hapa chini kuhifadhi au kurejesha.',
+    storageHostedTitle: 'Hifadhidata ya Kudumu ya Wingu Imeunganishwa ({mode})',
+    storageHostedDesc:
+      'Akaunti zote zilizoundwa na Idara na watumiaji zinahifadhiwa kwa kudumu nje ya kontena hili.',
+    exportBackupBtn: 'Pakua Nakala ya JSON',
+    importBackupBtn: 'Rejesha Nakala ya JSON',
+    exportingBackup: 'Inapakua...',
+    importingBackup: 'Inarejesha...',
+    fbBackupExported: 'Nakala kamili ya hifadhidata imepakuliwa (akaunti {count}).',
+    fbBackupRestored: 'Nakala ya hifadhidata imerejeshwa (akaunti {count}).',
+    errBackupFailed: 'Imeshindikana kuchakata nakala ya hifadhidata.',
+    loadMoreFleet: 'Pakia {count} zaidi',
+    showAllFleet: 'Onyesha zote ({count})',
   },
   news: {
     headerTitle: 'Taarifa za Kikosi',

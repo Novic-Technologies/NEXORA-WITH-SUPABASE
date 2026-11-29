@@ -811,6 +811,21 @@ export const pt: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/d · Ind. +{bonus}',
     rentalRowSummary: '{owner} · {payout}/d ({multiplier}x)',
     errReplyRequired: 'Escreva uma resposta ou anexe uma imagem PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'Armazenamento Local do Contêiner Ativo ({mode})',
+    storageLocalWarningDesc:
+      'As contas sobrevivem ao recarregamento neste servidor ativo, mas reinicializações do contêiner restauram a base inicial a menos que DATABASE_URL ou SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY esteja configurado. Use Backup abaixo para exportar ou restaurar.',
+    storageHostedTitle: 'Banco de Dados em Nuvem Permanente Ativo ({mode})',
+    storageHostedDesc:
+      'Todas as contas criadas pelas Operações Corporativas e usuários são armazenadas permanentemente fora deste contêiner.',
+    exportBackupBtn: 'Exportar Backup JSON',
+    importBackupBtn: 'Restaurar Backup JSON',
+    exportingBackup: 'Exportando...',
+    importingBackup: 'Restaurando...',
+    fbBackupExported: 'Backup completo baixado ({count} contas).',
+    fbBackupRestored: 'Backup do banco de dados restaurado ({count} contas).',
+    errBackupFailed: 'Não foi possível processar o backup do banco de dados.',
+    loadMoreFleet: 'Carregar mais {count}',
+    showAllFleet: 'Mostrar todos ({count})',
   },
   news: {
     headerTitle: 'Atualizações da Frota',

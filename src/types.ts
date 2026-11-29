@@ -364,6 +364,7 @@ export interface SupportTicket {
 }
 
 export interface AdminOverviewData {
+  storageMode?: 'postgres' | 'supabase-https' | 'ephemeral-tmp' | 'local-file';
   summary: {
     totalUsers: number;
     pendingDepositsCount: number;

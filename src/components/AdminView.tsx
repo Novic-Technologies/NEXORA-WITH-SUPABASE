@@ -9,11 +9,14 @@ import {
   Check,
   Coins,
   Cpu,
+  Database,
+  Download,
   Edit3,
   Eye,
   EyeOff,
   FileCheck2,
   Globe,
+  HardDrive,
   Headphones,
   Image as ImageIcon,
   KeyRound,
@@ -39,8 +42,9 @@ import {
   deleteAdminTransaction,
   deleteAdminUser,
   dismissPasswordResetRequest,
-  formatDateTime,
+  exportAdminDatabase,
   formatUsd,
+  importAdminDatabase,
   publishFleetDispatch,
   replyAdminSupportTicket,
   resetUserPasswordByTech,
@@ -62,6 +66,7 @@ import {
   parseInternationalPhone,
   type CountryOption,
 } from '../lib/countries.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
 import type {
   AccountStatus,
@@ -79,6 +84,7 @@ import type {
   UserRole,
 } from '../types.ts';
 import { CountrySelectField, PhoneDialInputField } from './CountryPhonePicker.tsx';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface AdminViewProps {
   currentUser: InvestorProfile;
@@ -90,12 +96,21 @@ interface AdminViewProps {
 
 type AdminTab = 'transfers' | 'kyc' | 'support' | 'users' | 'fleet' | 'cms';
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  master_admin: 'Executive Ops',
-  admin: 'Dept Officer',
-  moderator: 'Compliance & Support',
-  investor: 'Investor',
-};
+const ADMIN_TAB_STORAGE_KEY = 'nexora_admin_tab';
+const VALID_ADMIN_TABS: AdminTab[] = ['transfers', 'kyc', 'support', 'users', 'fleet', 'cms'];
+
+function getInitialAdminTab(): AdminTab {
+  if (typeof window === 'undefined') return 'transfers';
+  try {
+    const saved = window.sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY);
+    if (saved && VALID_ADMIN_TABS.includes(saved as AdminTab)) {
+      return saved as AdminTab;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'transfers';
+}
 
 const DEPARTMENTS: CorporateDepartment[] = [
   'Executive Operations',
@@ -105,13 +120,6 @@ const DEPARTMENTS: CorporateDepartment[] = [
   'Support Department',
   'Fleet Operations',
 ];
-
-const SUPPORT_STATUS_LABELS: Record<SupportTicketStatus, string> = {
-  open: 'Open',
-  in_progress: 'In Progress',
-  resolved: 'Resolved',
-  closed: 'Closed',
-};
 
 const ROBOT_CATEGORIES: RobotCategory[] = [
   'Warehouse & Logistics',
@@ -128,7 +136,8 @@ export function AdminView({
   onRefresh,
   onSystemRefresh,
 }: AdminViewProps) {
-  const [tab, setTab] = useState<AdminTab>('transfers');
+  const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
+  const [tab, setTab] = useState<AdminTab>(getInitialAdminTab);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +248,20 @@ export function AdminView({
     ? DEPARTMENTS
     : DEPARTMENTS.filter((d) => d !== 'Executive Operations');
 
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(ADMIN_TAB_STORAGE_KEY, tab);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    if (!canManageDownwardUsers && tab === 'cms') {
+      setTab('transfers');
+    }
+  }, [canManageDownwardUsers, tab]);
+
   const syncAll = useCallback(async () => {
     if (onSystemRefresh) {
       await onSystemRefresh();
@@ -251,6 +274,9 @@ export function AdminView({
     setError(null);
     setFeedback(null);
   };
+
+  const getErr = (err: unknown, fallback: string) =>
+    err instanceof Error ? translateServerMessage(err.message) : fallback;
 
   const syncCryptoFields = useCallback(
     (symbol: BinanceCoinSymbol, net: BinanceNetworkCode) => {
@@ -372,7 +398,54 @@ export function AdminView({
       const compressed = await compressImageToDataUrl(file, 960, 0.82);
       setter(compressed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to process image.');
+      setError(getErr(err, t.common.retry));
+    }
+  };
+
+  const handleExportBackup = async () => {
+    setBusyId('export-db');
+    clearStatus();
+    try {
+      const res = await exportAdminDatabase();
+      const blob = new Blob([JSON.stringify(res, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nexora-db-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setFeedback(fmt(t.admin.fbBackupExported, { count: allUsers.length }));
+    } catch (err) {
+      setError(getErr(err, t.admin.errBackupFailed));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleImportBackup = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusyId('import-db');
+    clearStatus();
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText) as { snapshot?: unknown };
+      const snapshot = parsed && typeof parsed === 'object' && 'snapshot' in parsed
+        ? parsed.snapshot
+        : parsed;
+      const res = await importAdminDatabase(snapshot);
+      await syncAll();
+      setFeedback(fmt(t.admin.fbBackupRestored, { count: res.usersCount }));
+    } catch (err) {
+      setError(getErr(err, t.admin.errBackupFailed));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -385,13 +458,9 @@ export function AdminView({
         adminNote: noteById[txId]?.trim() || undefined,
       });
       await syncAll();
-      setFeedback(
-        action === 'approve'
-          ? 'Transaction approved, balance & referral rewards processed live.'
-          : 'Transaction rejected and any held balance returned.'
-      );
+      setFeedback(action === 'approve' ? t.admin.fbTxApproved : t.admin.fbTxRejected);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to review transaction.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -403,9 +472,9 @@ export function AdminView({
     try {
       await deleteAdminTransaction(txId);
       await syncAll();
-      setFeedback('Transaction record removed from ledger.');
+      setFeedback(t.admin.fbTxDeleted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete transaction.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -420,11 +489,9 @@ export function AdminView({
         reviewNote: noteById[userId]?.trim() || undefined,
       });
       await syncAll();
-      setFeedback(
-        action === 'approve' ? 'Identity verification approved.' : 'Identity verification declined.'
-      );
+      setFeedback(action === 'approve' ? t.admin.fbKycApproved : t.admin.fbKycDeclined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update verification.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -436,9 +503,9 @@ export function AdminView({
     try {
       await updateUserRole(userId, { role });
       await syncAll();
-      setFeedback(`Role updated to ${ROLE_LABELS[role]}.`);
+      setFeedback(fmt(t.admin.fbRoleUpdated, { role: t.enums.roles[role] }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update user role.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -453,9 +520,11 @@ export function AdminView({
     try {
       await updateUserRole(userId, { accountStatus: nextStatus });
       await syncAll();
-      setFeedback(`Account status set to ${nextStatus}.`);
+      setFeedback(
+        fmt(t.admin.fbStatusUpdated, { status: t.enums.accountStatuses[nextStatus] })
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update account status.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -485,9 +554,9 @@ export function AdminView({
       setNewUserCountry('');
       setNewUserBalance('0');
       await syncAll();
-      setFeedback('Account created and synced across Nexora AI departments.');
+      setFeedback(t.admin.fbUserCreated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create user.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -518,9 +587,9 @@ export function AdminView({
       });
       setEditingUser(null);
       await syncAll();
-      setFeedback('User details, balance & department permissions updated live.');
+      setFeedback(t.admin.fbUserUpdated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update user.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -540,9 +609,9 @@ export function AdminView({
       setTechNewPw('');
       setTechResetNote('');
       await syncAll();
-      setFeedback(`Password reset applied for ${res.user.fullName} by Technical Department.`);
+      setFeedback(fmt(t.admin.fbPwResetApplied, { name: res.user.fullName }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reset user password.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -554,9 +623,9 @@ export function AdminView({
     try {
       await dismissPasswordResetRequest(reqId);
       await syncAll();
-      setFeedback('Password ticket closed by Technical Department.');
+      setFeedback(t.admin.fbPwTicketClosed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to dismiss ticket.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -568,9 +637,9 @@ export function AdminView({
     try {
       await deleteAdminUser(u.id);
       await syncAll();
-      setFeedback(`Removed ${u.fullName} and associated records.`);
+      setFeedback(fmt(t.admin.fbUserDeleted, { name: u.fullName }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete user.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -598,15 +667,15 @@ export function AdminView({
       };
       if (editingRobot) {
         await updateAdminRobot(editingRobot.id, payload);
-        setFeedback(`Updated ${payload.name} live across the fleet.`);
+        setFeedback(fmt(t.admin.fbRobotUpdated, { name: payload.name }));
       } else {
         await createAdminRobot(payload);
-        setFeedback(`Added ${payload.name} to the live catalog.`);
+        setFeedback(fmt(t.admin.fbRobotAdded, { name: payload.name }));
       }
       setRobotModalOpen(false);
       await syncAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save machine.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -618,9 +687,9 @@ export function AdminView({
     try {
       await deleteAdminRobot(id);
       await syncAll();
-      setFeedback('Robot machine removed from catalog.');
+      setFeedback(t.admin.fbRobotDeleted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete robot.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -635,9 +704,9 @@ export function AdminView({
     try {
       await updateAdminRental(rentalId, payload);
       await syncAll();
-      setFeedback('Rental contract updated immediately.');
+      setFeedback(t.admin.fbRentalUpdated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update rental.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -649,9 +718,9 @@ export function AdminView({
     try {
       await deleteAdminRental(rentalId);
       await syncAll();
-      setFeedback('Rental contract deleted.');
+      setFeedback(t.admin.fbRentalDeleted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete rental.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -663,9 +732,9 @@ export function AdminView({
     try {
       const res = await advanceAllRentalsCycle();
       await syncAll();
-      setFeedback(`Credited +24h operating cycle across ${res.updated} active rental(s).`);
+      setFeedback(fmt(t.admin.fbCycleAdvanced, { count: res.updated }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to advance cycle.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -684,7 +753,7 @@ export function AdminView({
           imageUrl: dispImageUrl.trim() || undefined,
         });
         setEditingDispatch(null);
-        setFeedback('Dispatch updated live across all users.');
+        setFeedback(t.admin.fbDispatchUpdated);
       } else {
         await publishFleetDispatch({
           category: dispCategory,
@@ -692,14 +761,14 @@ export function AdminView({
           summary: dispSummary.trim(),
           imageUrl: dispImageUrl.trim() || undefined,
         });
-        setFeedback('Live dispatch published to all connected users.');
+        setFeedback(t.admin.fbDispatchPublished);
       }
       setDispTitle('');
       setDispSummary('');
       setDispImageUrl('');
       await syncAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save dispatch.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -711,9 +780,9 @@ export function AdminView({
     try {
       await deleteAdminDispatch(id);
       await syncAll();
-      setFeedback('Dispatch removed.');
+      setFeedback(t.admin.fbDispatchDeleted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete dispatch.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -729,9 +798,9 @@ export function AdminView({
       const res = await updateSiteConfig(target);
       setSiteDraft(res.siteConfig);
       await syncAll();
-      setFeedback('App display copy, withdrawal rules & referral settings applied immediately system-wide.');
+      setFeedback(t.admin.fbSiteSaved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save site settings.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -752,9 +821,11 @@ export function AdminView({
         withdrawFeeUsd: Number(coinFee),
       });
       await syncAll();
-      setFeedback(`${coinSymbol} (${networkCode}) wallet updated system-wide.`);
+      setFeedback(
+        fmt(t.admin.fbCryptoSaved, { symbol: coinSymbol, networkCode })
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update crypto address.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -772,9 +843,9 @@ export function AdminView({
       });
       setNotifTitle('');
       setNotifMsg('');
-      setFeedback(`Notification delivered live to ${res.sentCount} account(s).`);
+      setFeedback(fmt(t.admin.fbNotifSent, { count: res.sentCount }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send notification.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -785,7 +856,7 @@ export function AdminView({
     const message = (supportReplyByTicket[ticketId] ?? '').trim();
     const imageUrl = supportImgByTicket[ticketId];
     if (!message && !imageUrl) {
-      setError('Enter a reply message or attach a PNG/JPG/WebP picture.');
+      setError(t.admin.errReplyRequired);
       return;
     }
     setBusyId(`support-reply-${ticketId}`);
@@ -802,9 +873,9 @@ export function AdminView({
         return next;
       });
       await syncAll();
-      setFeedback('Support Department reply delivered to investor.');
+      setFeedback(t.admin.fbSupportReplySent);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send support reply.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -819,9 +890,13 @@ export function AdminView({
     try {
       await updateAdminSupportTicketStatus(ticketId, { status });
       await syncAll();
-      setFeedback(`Support ticket marked ${SUPPORT_STATUS_LABELS[status]}.`);
+      setFeedback(
+        fmt(t.admin.fbSupportStatusUpdated, {
+          status: t.enums.supportStatuses[status],
+        })
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update ticket status.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -833,9 +908,9 @@ export function AdminView({
     try {
       await deleteAdminSupportTicket(ticketId);
       await syncAll();
-      setFeedback('Support ticket removed.');
+      setFeedback(t.admin.fbSupportDeleted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete support ticket.');
+      setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -863,16 +938,16 @@ export function AdminView({
   const filteredSupportTickets = useMemo(() => {
     const list = data?.supportTickets ?? [];
     const q = supportSearch.trim().toLowerCase();
-    return list.filter((t) => {
-      if (supportStatusFilter !== 'all' && t.status !== supportStatusFilter) {
+    return list.filter((tkt) => {
+      if (supportStatusFilter !== 'all' && tkt.status !== supportStatusFilter) {
         return false;
       }
       if (!q) return true;
       return (
-        t.subject.toLowerCase().includes(q) ||
-        t.investorName.toLowerCase().includes(q) ||
-        t.investorEmail.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q)
+        tkt.subject.toLowerCase().includes(q) ||
+        tkt.investorName.toLowerCase().includes(q) ||
+        tkt.investorEmail.toLowerCase().includes(q) ||
+        tkt.category.toLowerCase().includes(q)
       );
     });
   }, [data?.supportTickets, supportSearch, supportStatusFilter]);
@@ -901,6 +976,8 @@ export function AdminView({
   const pendingPwRequests = (data?.passwordResetRequests ?? []).filter(
     (r) => r.status === 'pending'
   );
+  const storageMode = data?.storageMode ?? 'local-file';
+  const isHostedDb = storageMode === 'postgres' || storageMode === 'supabase-https';
 
   return (
     <div className="pb-6 space-y-4">
@@ -911,22 +988,25 @@ export function AdminView({
           </div>
           <div className="min-w-0">
             <h1 className="font-display text-sm font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-              Nexora Department Console
+              {t.admin.headerTitle}
             </h1>
             <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-              Finance · Compliance · Support · Tech · Fleet Ops
+              {t.admin.headerSub}
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void onRefresh()}
-          className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>{loading ? 'Syncing' : 'Refresh'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <LanguageSelector variant="compact" />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void onRefresh()}
+            className="h-8 px-2.5 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? t.common.syncing : t.common.refresh}</span>
+          </button>
+        </div>
       </header>
 
       <div className="px-4 space-y-4">
@@ -934,37 +1014,41 @@ export function AdminView({
         <div className="grid grid-cols-3 bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl divide-x divide-[#E5E7EB] dark:divide-[#1E293B]">
           <div className="p-3">
             <p className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-              Finance Queue
+              {t.admin.financeQueue}
             </p>
-            <p className="mt-1 font-mono text-base font-bold text-[#D97706] dark:text-[#FBBF24]">
+            <p className="mt-1 font-mono tabular-nums text-base font-bold text-[#D97706] dark:text-[#FBBF24]">
               {(summary?.pendingDepositsCount ?? 0) + (summary?.pendingWithdrawalsCount ?? 0)}
             </p>
-            <p className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
+            <p className="text-[10px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
               {formatUsd((summary?.pendingDepositVolume ?? 0) + (summary?.pendingWithdrawalVolume ?? 0))}
             </p>
           </div>
           <div className="p-3">
             <p className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-              Support &amp; Desk
+              {t.admin.supportDeskMetric}
             </p>
-            <p className="mt-1 font-mono text-base font-bold text-[#2563EB] dark:text-[#60A5FA]">
+            <p className="mt-1 font-mono tabular-nums text-base font-bold text-[#2563EB] dark:text-[#60A5FA]">
               {(summary?.openSupportTicketsCount ?? 0) +
                 (summary?.pendingKycCount ?? 0) +
                 (summary?.pendingPasswordResetsCount ?? 0)}
             </p>
             <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-              {summary?.openSupportTicketsCount ?? 0} Tkt · {summary?.pendingKycCount ?? 0} KYC · {summary?.pendingPasswordResetsCount ?? 0} PW
+              {fmt(t.admin.supportDeskMetricSub, {
+                tickets: summary?.openSupportTicketsCount ?? 0,
+                kyc: summary?.pendingKycCount ?? 0,
+                pw: summary?.pendingPasswordResetsCount ?? 0,
+              })}
             </p>
           </div>
           <div className="p-3">
             <p className="text-[10px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-              Active Units
+              {t.admin.activeUnitsMetric}
             </p>
-            <p className="mt-1 font-mono text-base font-bold text-[#059669] dark:text-[#34D399]">
+            <p className="mt-1 font-mono tabular-nums text-base font-bold text-[#059669] dark:text-[#34D399]">
               {summary?.activeRentalsCount ?? 0}
             </p>
-            <p className="text-[10px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-              Ref: {formatUsd(summary?.totalReferralPayouts ?? 0)}
+            <p className="text-[10px] font-mono tabular-nums text-[#6B7280] dark:text-[#94A3B8]">
+              {t.admin.refShort} {formatUsd(summary?.totalReferralPayouts ?? 0)}
             </p>
           </div>
         </div>
@@ -973,15 +1057,21 @@ export function AdminView({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-4 px-4">
           {(
             [
-              ['transfers', `Finance Dept (${pendingTx.length})`],
-              ['kyc', `Compliance (${summary?.pendingKycCount ?? 0})`],
-              ['support', `Support Dept (${summary?.openSupportTicketsCount ?? 0})`],
+              ['transfers', fmt(t.admin.tabFinance, { count: pendingTx.length })],
+              ['kyc', fmt(t.admin.tabCompliance, { count: summary?.pendingKycCount ?? 0 })],
+              ['support', fmt(t.admin.tabSupport, { count: summary?.openSupportTicketsCount ?? 0 })],
               [
                 'users',
-                `Tech & Users (${allUsers.length}${pendingPwRequests.length > 0 ? ` · ${pendingPwRequests.length} PW` : ''})`,
+                fmt(t.admin.tabTechUsers, {
+                  count: `${allUsers.length}${
+                    pendingPwRequests.length > 0
+                      ? fmt(t.admin.techPwBadge, { count: pendingPwRequests.length })
+                      : ''
+                  }`,
+                }),
               ],
-              ['fleet', 'Fleet Ops'],
-              ...(canManageDownwardUsers ? ([['cms', 'Comms & Site']] as const) : []),
+              ['fleet', t.admin.tabFleetOps],
+              ...(canManageDownwardUsers ? ([['cms', t.admin.tabCommsSite]] as const) : []),
             ] as const
           ).map(([key, label]) => (
             <button
@@ -1027,16 +1117,16 @@ export function AdminView({
           <div className="space-y-4">
             {!canApproveFinance && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 p-3 text-[11px] text-amber-900 dark:text-amber-200">
-                Your Compliance &amp; Support role can inspect pending transfers. Approving or rejecting deposits and withdrawals requires <strong>Finance Department</strong> or <strong>Department Officer</strong> clearance.
+                {t.admin.financeReadonlyNotice}
               </div>
             )}
             {pendingTx.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  All crypto deposits & withdrawals reviewed
+                  {t.admin.allTransfersReviewedTitle}
                 </p>
                 <p className="mt-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                  Approving an invitee&apos;s deposit automatically triggers their referrer&apos;s cash bonus and 2x daily yields.
+                  {t.admin.allTransfersReviewedSub}
                 </p>
               </div>
             ) : (
@@ -1065,7 +1155,7 @@ export function AdminView({
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-                            {isDeposit ? 'Deposit Request' : 'Withdrawal Request'} ·{' '}
+                            {isDeposit ? t.admin.depositRequest : t.admin.withdrawRequest} ·{' '}
                             {tx.coinSymbol} ({tx.networkCode})
                           </p>
                           <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
@@ -1073,31 +1163,32 @@ export function AdminView({
                           </p>
                         </div>
                       </div>
-                      <span className="font-mono text-sm font-bold text-[#111827] dark:text-[#F8FAFC] shrink-0">
+                      <span className="font-mono tabular-nums text-sm font-bold text-[#111827] dark:text-[#F8FAFC] shrink-0">
                         {formatUsd(tx.amount)}
                       </span>
                     </div>
 
                     <div className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-2.5 space-y-1 text-[10.5px]">
                       <p className="text-[#6B7280] dark:text-[#94A3B8]">
-                        Submitted:{' '}
+                        {t.admin.submittedLabel}{' '}
                         <span className="text-[#111827] dark:text-[#F8FAFC]">
                           {formatDateTime(tx.createdAt)}
                         </span>
                       </p>
                       {tx.walletAddress && (
                         <p className="font-mono text-[#111827] dark:text-[#F8FAFC] break-all">
-                          {isDeposit ? 'Treasury:' : 'Recipient:'} {tx.walletAddress}
+                          {isDeposit ? t.admin.treasuryLabel : t.admin.recipientLabel}{' '}
+                          <span dir="ltr">{tx.walletAddress}</span>
                         </p>
                       )}
                       {tx.memo && (
                         <p className="font-mono text-[#111827] dark:text-[#F8FAFC]">
-                          Memo/Tag: {tx.memo}
+                          {t.admin.memoTagLabel} <span dir="ltr">{tx.memo}</span>
                         </p>
                       )}
                       {tx.txHash && (
                         <p className="font-mono text-[#374151] dark:text-[#CBD5E1] break-all">
-                          TXID: {tx.txHash}
+                          TXID: <span dir="ltr">{tx.txHash}</span>
                         </p>
                       )}
                       {tx.receiptImageUrl && (
@@ -1105,13 +1196,15 @@ export function AdminView({
                           type="button"
                           onClick={() =>
                             setPreviewImg({
-                              title: `${tx.coinSymbol} Receipt`,
+                              title: fmt(t.admin.receiptTitle, {
+                                coin: tx.coinSymbol || 'Crypto',
+                              }),
                               url: tx.receiptImageUrl!,
                             })
                           }
                           className="text-[#2563EB] dark:text-[#60A5FA] font-semibold underline cursor-pointer"
                         >
-                          Inspect transfer screenshot →
+                          {t.admin.inspectScreenshot}
                         </button>
                       )}
                     </div>
@@ -1124,7 +1217,7 @@ export function AdminView({
                           onChange={(e) =>
                             setNoteById((prev) => ({ ...prev, [tx.id]: e.target.value }))
                           }
-                          placeholder="Optional approval note or rejection reason..."
+                          placeholder={t.admin.optionalNotePlaceholder}
                           className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                         />
 
@@ -1136,7 +1229,7 @@ export function AdminView({
                             className="h-10 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
-                            <span>Reject</span>
+                            <span>{t.admin.reject}</span>
                           </button>
                           <button
                             type="button"
@@ -1145,7 +1238,7 @@ export function AdminView({
                             className="h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Approve</span>
+                            <span>{t.admin.approve}</span>
                           </button>
                         </div>
                       </>
@@ -1159,7 +1252,7 @@ export function AdminView({
             {allTx.length > 0 && (
               <div className="space-y-2 pt-2">
                 <h2 className="text-xs font-semibold text-[#6B7280] dark:text-[#94A3B8] uppercase tracking-wider">
-                  System Ledger ({allTx.length})
+                  {fmt(t.admin.systemLedger, { count: allTx.length })}
                 </h2>
                 <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] divide-y divide-[#F3F4F6] dark:divide-[#1E293B]">
                   {allTx.slice(0, 20).map((tx) => (
@@ -1172,11 +1265,11 @@ export function AdminView({
                           {tx.investorName || truncateAddress(tx.investorId)} · {tx.reference}
                         </p>
                         <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-                          {tx.type.toUpperCase()} · {tx.status.toUpperCase()}
+                          {t.enums.txTypes[tx.type]} · {t.enums.txStatuses[tx.status]}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                        <span className="font-mono tabular-nums font-semibold text-[#111827] dark:text-[#F8FAFC]">
                           {formatUsd(tx.amount)}
                         </span>
                         {isMaster && (
@@ -1184,8 +1277,8 @@ export function AdminView({
                             type="button"
                             disabled={busyId === tx.id}
                             onClick={() => handleDeleteTx(tx.id)}
-                            aria-label="Delete transaction"
-                            className="w-7 h-7 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
+                            aria-label={t.common.delete}
+                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1202,7 +1295,7 @@ export function AdminView({
             {kycUsers.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  No KYC records submitted yet
+                  {t.admin.noKycRecords}
                 </p>
               </div>
             ) : (
@@ -1247,19 +1340,25 @@ export function AdminView({
                               : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
                         }`}
                       >
-                        {u.kycStatus}
+                        {t.enums.kycStatuses[u.kycStatus]}
                       </span>
                     </div>
 
                     {v && (
                       <div className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-3 space-y-2 text-[11px]">
                         <p className="font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                          {v.documentType} · <span className="font-mono">{v.documentNumber}</span>
+                          {t.enums.docTypes[v.documentType] ?? v.documentType} ·{' '}
+                          <span className="font-mono" dir="ltr">
+                            {v.documentNumber}
+                          </span>
                         </p>
                         {(v.sourceOfFunds || v.annualCapacity) && (
                           <p className="text-[#4B5563] dark:text-[#CBD5E1]">
-                            Financial Ability: {v.sourceOfFunds || '—'} ·{' '}
-                            {v.annualCapacity || '—'}
+                            {t.admin.financialAbilityLabel}{' '}
+                            {(v.sourceOfFunds && t.enums.fundSources[v.sourceOfFunds]) ||
+                              v.sourceOfFunds ||
+                              '—'}{' '}
+                            · {v.annualCapacity || '—'}
                           </p>
                         )}
                         {v.financialProofNote && (
@@ -1273,42 +1372,42 @@ export function AdminView({
                             type="button"
                             onClick={() =>
                               setPreviewImg({
-                                title: `${u.fullName} — ID Front`,
+                                title: fmt(t.admin.idFrontTitle, { name: u.fullName }),
                                 url: v.frontImageUrl,
                               })
                             }
                             className="rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#111827] p-1.5 text-[10px] font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
                           >
-                            View ID Front
+                            {t.admin.viewIdFront}
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               setPreviewImg({
-                                title: `${u.fullName} — Back/Selfie`,
+                                title: fmt(t.admin.backSelfieTitle, { name: u.fullName }),
                                 url: v.backOrSelfieUrl,
                               })
                             }
                             className="rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#111827] p-1.5 text-[10px] font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
                           >
-                            View Selfie/Back
+                            {t.admin.viewSelfieBack}
                           </button>
                           {v.financialProofUrl ? (
                             <button
                               type="button"
                               onClick={() =>
                                 setPreviewImg({
-                                  title: `${u.fullName} — Financial Proof`,
+                                  title: fmt(t.admin.finProofTitle, { name: u.fullName }),
                                   url: v.financialProofUrl!,
                                 })
                               }
                               className="rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#111827] p-1.5 text-[10px] font-semibold text-[#059669] dark:text-[#34D399] cursor-pointer"
                             >
-                              Financial Proof
+                              {t.admin.financialProofBtn}
                             </button>
                           ) : (
                             <span className="rounded-lg border border-[#F3F4F6] dark:border-[#1E293B] bg-[#F9FAFB] dark:bg-[#0F172A] p-1.5 text-[10px] text-[#9CA3AF] text-center">
-                              No Fin. Doc
+                              {t.admin.noFinDoc}
                             </span>
                           )}
                         </div>
@@ -1321,7 +1420,7 @@ export function AdminView({
                       onChange={(e) =>
                         setNoteById((prev) => ({ ...prev, [u.id]: e.target.value }))
                       }
-                      placeholder="Reviewer note (optional)..."
+                      placeholder={t.admin.reviewerNotePlaceholder}
                       className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                     />
 
@@ -1332,7 +1431,7 @@ export function AdminView({
                         onClick={() => handleKycReview(u.id, 'reject')}
                         className="h-9 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
                       >
-                        Decline KYC
+                        {t.admin.declineKyc}
                       </button>
                       <button
                         type="button"
@@ -1341,7 +1440,7 @@ export function AdminView({
                         className="h-9 rounded-xl bg-[#059669] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <BadgeCheck className="w-3.5 h-3.5" />
-                        <span>Verify Investor</span>
+                        <span>{t.admin.verifyInvestor}</span>
                       </button>
                     </div>
                   </div>
@@ -1354,18 +1453,18 @@ export function AdminView({
             <div className="rounded-2xl border border-[#BFDBFE] dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/30 p-3 flex items-center gap-2.5">
               <Headphones className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA] shrink-0" />
               <p className="text-[11px] text-[#1E3A8A] dark:text-blue-200 leading-snug">
-                <strong>Support Department Desk:</strong> Exchange text messages and PNG/JPG/WebP pictures with investors. Audio and video uploads are disabled.
+                {t.admin.supportDeskBanner}
               </p>
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={supportSearch}
                 onChange={(e) => setSupportSearch(e.target.value)}
-                placeholder="Search tickets by subject, investor, or email..."
-                className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                placeholder={t.admin.searchTicketsPlaceholder}
+                className="w-full h-9 ps-8 pe-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
             </div>
 
@@ -1381,7 +1480,7 @@ export function AdminView({
                       : 'bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-[#94A3B8]'
                   }`}
                 >
-                  {st === 'all' ? 'All Tickets' : SUPPORT_STATUS_LABELS[st]}
+                  {st === 'all' ? t.admin.allTicketsFilter : t.enums.supportStatuses[st]}
                 </button>
               ))}
             </div>
@@ -1389,7 +1488,7 @@ export function AdminView({
             {filteredSupportTickets.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                  No investor support tickets match this filter
+                  {t.admin.noMatchingTickets}
                 </p>
               </div>
             ) : (
@@ -1422,12 +1521,13 @@ export function AdminView({
                             {tkt.subject}
                           </p>
                           <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-                            {tkt.investorName} ({tkt.investorEmail}) · {tkt.category}
+                            {tkt.investorName} ({tkt.investorEmail}) ·{' '}
+                            {t.enums.supportCategories[tkt.category] ?? tkt.category}
                           </p>
                         </div>
                       </div>
                       <select
-                        aria-label={`Ticket status for ${tkt.subject}`}
+                        aria-label={tkt.subject}
                         disabled={busyId === `support-status-${tkt.id}`}
                         value={tkt.status}
                         onChange={(e) =>
@@ -1436,12 +1536,12 @@ export function AdminView({
                             e.target.value as SupportTicketStatus
                           )
                         }
-                        className="h-7 px-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC] shrink-0"
+                        className="h-8 px-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC] shrink-0"
                       >
-                        <option value="open">Open</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="resolved">Resolved</option>
-                        <option value="closed">Closed</option>
+                        <option value="open">{t.enums.supportStatuses.open}</option>
+                        <option value="in_progress">{t.enums.supportStatuses.in_progress}</option>
+                        <option value="resolved">{t.enums.supportStatuses.resolved}</option>
+                        <option value="closed">{t.enums.supportStatuses.closed}</option>
                       </select>
                     </div>
 
@@ -1451,13 +1551,15 @@ export function AdminView({
                           key={m.id}
                           className={`rounded-xl px-3 py-2 text-[11px] space-y-1.5 ${
                             m.isStaff
-                              ? 'bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/60 ml-4'
-                              : 'bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#334155] mr-4'
+                              ? 'bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/60 ms-4'
+                              : 'bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#334155] me-4'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 text-[9.5px] text-[#6B7280] dark:text-[#94A3B8]">
                             <span className="font-bold text-[#111827] dark:text-[#F8FAFC]">
-                              {m.isStaff ? 'Support Department' : m.senderName}
+                              {m.isStaff
+                                ? t.enums.departments['Support Department']
+                                : m.senderName}
                             </span>
                             <span>{formatDateTime(m.createdAt)}</span>
                           </div>
@@ -1471,7 +1573,7 @@ export function AdminView({
                               type="button"
                               onClick={() =>
                                 setPreviewImg({
-                                  title: `${tkt.subject} — Attachment`,
+                                  title: fmt(t.admin.attachmentTitle, { subject: tkt.subject }),
                                   url: m.imageUrl!,
                                 })
                               }
@@ -1479,7 +1581,7 @@ export function AdminView({
                             >
                               <img
                                 src={m.imageUrl}
-                                alt="Support ticket attachment"
+                                alt={tkt.subject}
                                 className="max-h-36 w-auto object-cover"
                               />
                             </button>
@@ -1496,7 +1598,7 @@ export function AdminView({
                         <div className="relative inline-block">
                           <img
                             src={draftImg}
-                            alt="Reply picture preview"
+                            alt=""
                             className="h-16 rounded-lg border border-[#D1D5DB] dark:border-[#334155] object-cover"
                           />
                           <button
@@ -1508,8 +1610,8 @@ export function AdminView({
                                 return next;
                               })
                             }
-                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center cursor-pointer"
-                            aria-label="Remove attached picture"
+                            className="absolute -top-1.5 -end-1.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center cursor-pointer"
+                            aria-label={t.common.close}
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1525,14 +1627,14 @@ export function AdminView({
                             [tkt.id]: e.target.value,
                           }))
                         }
-                        placeholder="Write Support Department reply (text & pictures only)..."
+                        placeholder={t.admin.replyPlaceholder}
                         className="w-full p-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                       />
 
                       <div className="flex items-center gap-2">
                         <label className="h-9 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer shrink-0">
                           <ImageIcon className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
-                          <span>Picture</span>
+                          <span>{t.admin.pictureBtn}</span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/webp"
@@ -1553,14 +1655,14 @@ export function AdminView({
                           className="flex-1 h-9 rounded-xl bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          <span>{replying ? 'Sending...' : 'Send Reply'}</span>
+                          <span>{replying ? t.common.sending : t.admin.sendReplyBtn}</span>
                         </button>
                         {canManageDownwardUsers && (
                           <button
                             type="button"
                             disabled={busyId === `support-del-${tkt.id}`}
                             onClick={() => handleDeleteSupportTicket(tkt.id)}
-                            aria-label={`Delete ticket ${tkt.subject}`}
+                            aria-label={t.common.delete}
                             className="h-9 px-2.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 inline-flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1577,8 +1679,81 @@ export function AdminView({
           <div className="space-y-3">
             {!canManageDownwardUsers && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/50 p-3 text-[11px] text-amber-900 dark:text-amber-200">
-                Your Compliance &amp; Support role can verify KYC records and answer support tickets for assigned accounts. Account provisioning requires <strong>Department Officer</strong> clearance or higher.
+                {t.admin.usersReadonlyNotice}
               </div>
+            )}
+
+            {/* Database Storage Mode & JSON Backup / Restore (Master Admin) */}
+            {isMaster && (
+              <section
+                className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                  isHostedDb
+                    ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25'
+                    : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/25'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      isHostedDb
+                        ? 'bg-emerald-100 dark:bg-emerald-900/50 text-[#059669] dark:text-[#34D399]'
+                        : 'bg-amber-100 dark:bg-amber-900/50 text-[#D97706] dark:text-[#FBBF24]'
+                    }`}
+                  >
+                    {isHostedDb ? (
+                      <Database className="w-4 h-4" />
+                    ) : (
+                      <HardDrive className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
+                      {fmt(
+                        isHostedDb
+                          ? t.admin.storageHostedTitle
+                          : t.admin.storageLocalWarningTitle,
+                        { mode: storageMode }
+                      )}
+                    </p>
+                    <p className="text-[11px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
+                      {isHostedDb
+                        ? t.admin.storageHostedDesc
+                        : t.admin.storageLocalWarningDesc}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={busyId === 'export-db'}
+                    onClick={() => void handleExportBackup()}
+                    className="h-9 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA]" />
+                    <span className="truncate">
+                      {busyId === 'export-db'
+                        ? t.admin.exportingBackup
+                        : t.admin.exportBackupBtn}
+                    </span>
+                  </button>
+                  <label className="h-9 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#059669] dark:text-[#34D399]" />
+                    <span className="truncate">
+                      {busyId === 'import-db'
+                        ? t.admin.importingBackup
+                        : t.admin.importBackupBtn}
+                    </span>
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      disabled={busyId === 'import-db'}
+                      onChange={handleImportBackup}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </section>
             )}
 
             {/* Technical Department — Password Reset Requests Queue */}
@@ -1587,7 +1762,11 @@ export function AdminView({
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold text-[#1E1B4B] dark:text-indigo-200 inline-flex items-center gap-1.5">
                     <KeyRound className="w-3.5 h-3.5 text-[#4338CA] dark:text-indigo-400" />
-                    <span>Technical Dept — Password Reset Requests ({pendingPwRequests.length})</span>
+                    <span>
+                      {fmt(t.admin.pwResetRequestsHeading, {
+                        count: pendingPwRequests.length,
+                      })}
+                    </span>
                   </p>
                 </div>
 
@@ -1633,7 +1812,7 @@ export function AdminView({
                                 className="flex-1 h-8 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <KeyRound className="w-3 h-3" />
-                                <span>Set New Password</span>
+                                <span>{t.admin.setNewPwBtn}</span>
                               </button>
                             )}
                             <button
@@ -1642,7 +1821,7 @@ export function AdminView({
                               onClick={() => handleDismissPwRequest(req.id)}
                               className="h-8 px-3 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[11px] font-semibold text-[#4B5563] dark:text-[#CBD5E1] cursor-pointer"
                             >
-                              Dismiss
+                              {t.admin.dismissBtn}
                             </button>
                           </div>
                         )}
@@ -1655,13 +1834,13 @@ export function AdminView({
 
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute start-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search user, email, code..."
-                  className="w-full h-10 pl-8 pr-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                  placeholder={t.admin.searchUsersPlaceholder}
+                  className="w-full h-10 ps-8 pe-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
               </div>
               {canManageDownwardUsers && (
@@ -1674,7 +1853,7 @@ export function AdminView({
                   className="h-10 px-3 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>Add User</span>
+                  <span>{t.admin.addUserBtn}</span>
                 </button>
               )}
             </div>
@@ -1707,11 +1886,15 @@ export function AdminView({
                           {u.fullName}
                         </p>
                         <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-                          {u.email}{u.department ? ` · ${u.department}` : ''}
+                          {u.email}
+                          {u.department
+                            ? ` · ${t.enums.departments[u.department] ?? u.department}`
+                            : ''}
                         </p>
-                        <p className="text-[10.5px] font-mono text-[#374151] dark:text-[#CBD5E1] mt-0.5">
-                          Bal: {formatUsd(u.walletBalance)} · KYC: {u.kycStatus} · Ref:{' '}
-                          {u.referralCode}
+                        <p className="text-[10.5px] font-mono tabular-nums text-[#374151] dark:text-[#CBD5E1] mt-0.5">
+                          {t.admin.balLabel} {formatUsd(u.walletBalance)} · {t.admin.kycLabel}{' '}
+                          {t.enums.kycStatuses[u.kycStatus]} · {t.admin.refLabel}{' '}
+                          <span dir="ltr">{u.referralCode}</span>
                         </p>
                       </div>
                     </div>
@@ -1727,7 +1910,7 @@ export function AdminView({
                               : 'bg-[#F3F4F6] dark:bg-[#1E293B] text-[#374151] dark:text-[#CBD5E1]'
                       }`}
                     >
-                      {ROLE_LABELS[u.role]}
+                      {t.enums.roles[u.role]}
                     </span>
                   </div>
 
@@ -1737,7 +1920,7 @@ export function AdminView({
                         <div className="flex items-center gap-1 flex-1 min-w-[140px]">
                           <Users className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8]" />
                           <select
-                            aria-label={`Role for ${u.fullName}`}
+                            aria-label={u.fullName}
                             disabled={busy}
                             value={u.role}
                             onChange={(e) =>
@@ -1747,7 +1930,7 @@ export function AdminView({
                           >
                             {assignableRoles.map((roleOpt) => (
                               <option key={roleOpt} value={roleOpt}>
-                                {ROLE_LABELS[roleOpt]}
+                                {t.enums.roles[roleOpt]}
                               </option>
                             ))}
                           </select>
@@ -1760,7 +1943,7 @@ export function AdminView({
                         className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
-                        <span>Edit</span>
+                        <span>{t.admin.editBtn}</span>
                       </button>
 
                       <button
@@ -1774,7 +1957,7 @@ export function AdminView({
                         className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[11px] font-semibold text-[#4338CA] dark:text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <KeyRound className="w-3 h-3" />
-                        <span>Password</span>
+                        <span>{t.admin.passwordBtn}</span>
                       </button>
 
                       <button
@@ -1788,7 +1971,7 @@ export function AdminView({
                         className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-[11px] font-semibold text-[#2563EB] dark:text-[#60A5FA] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Bell className="w-3 h-3" />
-                        <span>Notify</span>
+                        <span>{t.admin.notifyBtn}</span>
                       </button>
 
                       {!isTargetMaster && (
@@ -1808,14 +1991,16 @@ export function AdminView({
                                 : 'bg-[#059669] text-white'
                             }`}
                           >
-                            {u.accountStatus === 'active' ? 'Suspend' : 'Restore'}
+                            {u.accountStatus === 'active'
+                              ? t.admin.suspendBtn
+                              : t.admin.restoreBtn}
                           </button>
 
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => handleDeleteUser(u)}
-                            aria-label={`Delete ${u.fullName}`}
+                            aria-label={`${t.common.delete} ${u.fullName}`}
                             className="h-9 px-2.5 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -1833,10 +2018,10 @@ export function AdminView({
             {isMaster && (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-2.5">
                 <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
-                  Fleet Yield Cycle Settlement
+                  {t.admin.fleetSettlementTitle}
                 </p>
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] leading-relaxed">
-                  Credit +24h of operational output across active machine rentals immediately.
+                  {t.admin.fleetSettlementDesc}
                 </p>
                 <button
                   type="button"
@@ -1845,7 +2030,7 @@ export function AdminView({
                   className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" />
-                  <span>Settle +24h Yield Across Active Rentals</span>
+                  <span>{t.admin.advanceCycleBtn}</span>
                 </button>
               </div>
             )}
@@ -1854,7 +2039,7 @@ export function AdminView({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-sm font-bold text-[#111827] dark:text-[#F8FAFC]">
-                  Robotic Fleet Catalog ({data?.robots.length ?? 0})
+                  {fmt(t.admin.fleetCatalogHeading, { count: data?.robots.length ?? 0 })}
                 </h2>
                 {isMaster && (
                   <button
@@ -1863,13 +2048,13 @@ export function AdminView({
                     className="px-2.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Add Robot</span>
+                    <span>{t.admin.addRobotBtn}</span>
                   </button>
                 )}
               </div>
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#94A3B8] absolute start-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
                   value={fleetSearch}
@@ -1877,8 +2062,10 @@ export function AdminView({
                     setFleetSearch(e.target.value);
                     setFleetVisible(24);
                   }}
-                  placeholder={`Filter ${data?.robots.length ?? 114} units by code, name, or hub...`}
-                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                  placeholder={fmt(t.admin.filterFleetPlaceholder, {
+                    count: data?.robots.length ?? 114,
+                  })}
+                  className="w-full h-9 ps-8 pe-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
               </div>
 
@@ -1890,19 +2077,26 @@ export function AdminView({
                   >
                     <div className="min-w-0">
                       <p className="text-[10.5px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                        {robot.modelCode} · {robot.availableUnits}/{robot.totalUnits} open
+                        {robot.modelCode} ·{' '}
+                        {fmt(t.admin.openOutOfTotal, {
+                          avail: robot.availableUnits,
+                          total: robot.totalUnits,
+                        })}
                       </p>
                       <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
                         {robot.name}
                       </p>
-                      <p className="text-[11px] font-mono text-[#059669] dark:text-[#34D399]">
-                        {formatUsd(robot.rentalPrice)} · {robot.dailyReturnRate}%/d · Ref +
-                        {formatUsd(
-                          robot.referralBonusUsd ??
-                            (robot.rentalPrice *
-                              (data?.siteConfig.referralRewardRatePct ?? 5.5)) /
-                              100
-                        )}
+                      <p className="text-[11px] font-mono tabular-nums text-[#059669] dark:text-[#34D399]">
+                        {fmt(t.admin.fleetRowSummary, {
+                          price: formatUsd(robot.rentalPrice),
+                          rate: robot.dailyReturnRate,
+                          bonus: formatUsd(
+                            robot.referralBonusUsd ??
+                              (robot.rentalPrice *
+                                (data?.siteConfig.referralRewardRatePct ?? 5.5)) /
+                                100
+                          ),
+                        })}
                       </p>
                     </div>
                     {isMaster && (
@@ -1911,7 +2105,7 @@ export function AdminView({
                           type="button"
                           onClick={() => openRobotModal(robot)}
                           className="w-8 h-8 rounded-lg border border-[#D1D5DB] dark:border-[#334155] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
-                          aria-label={`Edit ${robot.name}`}
+                          aria-label={`${t.common.edit} ${robot.name}`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -1920,7 +2114,7 @@ export function AdminView({
                           disabled={busyId === robot.id}
                           onClick={() => handleDeleteRobot(robot.id)}
                           className="w-8 h-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-700 dark:text-red-300 cursor-pointer"
-                          aria-label={`Delete ${robot.name}`}
+                          aria-label={`${t.common.delete} ${robot.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1937,14 +2131,16 @@ export function AdminView({
                     onClick={() => setFleetVisible((v) => v + 24)}
                     className="h-9 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                   >
-                    Load {Math.min(24, filteredRobots.length - fleetVisible)} more
+                    {fmt(t.admin.loadMoreFleet, {
+                      count: Math.min(24, filteredRobots.length - fleetVisible),
+                    })}
                   </button>
                   <button
                     type="button"
                     onClick={() => setFleetVisible(filteredRobots.length)}
                     className="h-9 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
                   >
-                    Show all ({filteredRobots.length})
+                    {fmt(t.admin.showAllFleet, { count: filteredRobots.length })}
                   </button>
                 </div>
               )}
@@ -1953,11 +2149,11 @@ export function AdminView({
             {/* Active Investor Rentals Management */}
             <section className="space-y-2.5">
               <h2 className="font-display text-sm font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Investor Rentals ({data?.rentals.length ?? 0})
+                {fmt(t.admin.investorRentalsHeading, { count: data?.rentals.length ?? 0 })}
               </h2>
               {(data?.rentals ?? []).length === 0 ? (
                 <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-5 text-center text-xs text-[#6B7280] dark:text-[#94A3B8]">
-                  No rentals created yet.
+                  {t.admin.noRentalsYet}
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -1974,12 +2170,15 @@ export function AdminView({
                               {r.quantity}x {r.robotName}
                             </p>
                             <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-                              {owner ? owner.fullName : r.investorId} ·{' '}
-                              {formatUsd(r.effectiveDailyPayout)}/d ({r.yieldMultiplier}x)
+                              {fmt(t.admin.rentalRowSummary, {
+                                owner: owner ? owner.fullName : r.investorId,
+                                payout: formatUsd(r.effectiveDailyPayout),
+                                multiplier: r.yieldMultiplier,
+                              })}
                             </p>
                           </div>
                           <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1E293B] text-[#111827] dark:text-[#F8FAFC]">
-                            {r.status}
+                            {t.enums.rentalStatuses[r.status]}
                           </span>
                         </div>
                         {isMaster && (
@@ -1994,7 +2193,9 @@ export function AdminView({
                               }
                               className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
                             >
-                              {r.yieldMultiplier === 2 ? 'Set 1x Yield' : 'Boost 2x Yield'}
+                              {r.yieldMultiplier === 2
+                                ? t.admin.set1xYield
+                                : t.admin.boost2xYield}
                             </button>
                             <button
                               type="button"
@@ -2004,7 +2205,7 @@ export function AdminView({
                               }
                               className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[10.5px] font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
                             >
-                              +1 Day
+                              {t.admin.plusOneDay}
                             </button>
                             <button
                               type="button"
@@ -2016,7 +2217,9 @@ export function AdminView({
                               }
                               className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
                             >
-                              {r.status === 'active' ? 'Complete' : 'Reactivate'}
+                              {r.status === 'active'
+                                ? t.admin.completeBtn
+                                : t.admin.reactivateBtn}
                             </button>
                             <button
                               type="button"
@@ -2024,7 +2227,7 @@ export function AdminView({
                               onClick={() => handleDeleteRental(r.id)}
                               className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[10.5px] font-semibold cursor-pointer"
                             >
-                              Delete
+                              {t.common.delete}
                             </button>
                           </div>
                         )}
@@ -2046,7 +2249,7 @@ export function AdminView({
               >
                 <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Bell className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
-                  <span>Send Live Notification</span>
+                  <span>{t.admin.sendNotifTitle}</span>
                 </p>
 
                 <select
@@ -2054,7 +2257,7 @@ export function AdminView({
                   onChange={(e) => setNotifTarget(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 >
-                  <option value="all">All Users (System-Wide Broadcast)</option>
+                  <option value="all">{t.admin.allUsersBroadcast}</option>
                   {allUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.fullName} ({u.email})
@@ -2067,7 +2270,7 @@ export function AdminView({
                   required
                   value={notifTitle}
                   onChange={(e) => setNotifTitle(e.target.value)}
-                  placeholder="Notification title..."
+                  placeholder={t.admin.notifTitlePlaceholder}
                   className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
                 <textarea
@@ -2075,7 +2278,7 @@ export function AdminView({
                   required
                   value={notifMsg}
                   onChange={(e) => setNotifMsg(e.target.value)}
-                  placeholder="Message sent instantly to user notification area..."
+                  placeholder={t.admin.notifMsgPlaceholder}
                   className="w-full p-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
                 <button
@@ -2083,7 +2286,7 @@ export function AdminView({
                   disabled={busyId === 'send-notif'}
                   className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Push Notification Immediately
+                  {t.admin.pushNotifBtn}
                 </button>
               </form>
             )}
@@ -2096,13 +2299,13 @@ export function AdminView({
               >
                 <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Globe className="w-4 h-4 text-[#059669] dark:text-[#34D399]" />
-                  <span>App Display, Branding & Referral Rules</span>
+                  <span>{t.admin.siteDisplayTitle}</span>
                 </p>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Brand Name
+                      {t.admin.brandNameLabel}
                     </label>
                     <input
                       type="text"
@@ -2115,7 +2318,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Subtitle
+                      {t.admin.subtitleLabel}
                     </label>
                     <input
                       type="text"
@@ -2130,7 +2333,7 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Corporate Headquarters Address
+                    {t.admin.hqAddressLabel}
                   </label>
                   <input
                     type="text"
@@ -2145,7 +2348,7 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Top Announcement Banner (blank to hide)
+                    {t.admin.announcementBannerLabel}
                   </label>
                   <input
                     type="text"
@@ -2153,14 +2356,13 @@ export function AdminView({
                     onChange={(e) =>
                       setSiteDraft({ ...activeSite, announcementBanner: e.target.value })
                     }
-                    placeholder="e.g. Invite investors to unlock 2x daily yields!"
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Hero Kicker
+                    {t.admin.heroKickerLabel}
                   </label>
                   <input
                     type="text"
@@ -2174,7 +2376,7 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Hero Headline
+                    {t.admin.heroHeadlineLabel}
                   </label>
                   <input
                     type="text"
@@ -2188,7 +2390,7 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Hero Description
+                    {t.admin.heroDescLabel}
                   </label>
                   <textarea
                     rows={2}
@@ -2207,12 +2409,12 @@ export function AdminView({
                     onChange={(e) =>
                       setSiteDraft({ ...activeSite, heroImageUrl: e.target.value })
                     }
-                    placeholder="Hero image URL or upload..."
+                    placeholder={t.admin.heroImagePlaceholder}
                     className="flex-1 h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
                   <label className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Photo</span>
+                    <span>{t.common.photo}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -2229,7 +2431,7 @@ export function AdminView({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Invite Reward %
+                      {t.admin.inviteRewardPctLabel}
                     </label>
                     <input
                       type="number"
@@ -2246,7 +2448,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      2x Yield Boost Days
+                      {t.admin.doubleYieldDaysLabel}
                     </label>
                     <input
                       type="number"
@@ -2265,7 +2467,7 @@ export function AdminView({
                 <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#F3F4F6] dark:border-[#1E293B]">
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Withdraw Rule Fee (%)
+                      {t.admin.withdrawRuleFeeLabel}
                     </label>
                     <input
                       type="number"
@@ -2284,7 +2486,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Daily Withdraw Limit
+                      {t.admin.dailyWithdrawLimitLabel}
                     </label>
                     <input
                       type="number"
@@ -2302,7 +2504,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Processing Window (Days)
+                      {t.admin.processingWindowDaysLabel}
                     </label>
                     <input
                       type="number"
@@ -2320,7 +2522,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Min Withdraw ($)
+                      {t.admin.minWithdrawLabel}
                     </label>
                     <input
                       type="number"
@@ -2339,12 +2541,16 @@ export function AdminView({
                 </div>
 
                 <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] rounded-lg bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] px-2.5 py-2">
-                  Auto Deposit Floor: <strong className="font-mono text-[#111827] dark:text-[#F8FAFC]">{formatUsd(minActiveFleetUsd)}</strong> (tracks the least expensive open fleet unit automatically).
+                  {fmt(t.admin.autoDepositFloorNote, {
+                    amount: formatUsd(minActiveFleetUsd),
+                  })}
                 </p>
 
                 <div className="space-y-2 pt-1 border-t border-[#F3F4F6] dark:border-[#1E293B]">
                   <p className="text-[10.5px] font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                    &ldquo;How {activeSite.brandName} Works&rdquo; Guide Steps
+                    {fmt(t.admin.howItWorksGuideLabel, {
+                      brandName: activeSite.brandName,
+                    })}
                   </p>
                   {(activeSite.howItWorksSteps ?? []).map((step, sIdx) => (
                     <div
@@ -2377,7 +2583,7 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Footer Notice
+                    {t.admin.footerNoticeLabel}
                   </label>
                   <input
                     type="text"
@@ -2394,7 +2600,7 @@ export function AdminView({
                   disabled={busyId === 'site-cfg'}
                   className="w-full h-10 rounded-xl bg-[#059669] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Publish Site Display &amp; Rules Live
+                  {t.admin.publishSiteBtn}
                 </button>
               </form>
             )}
@@ -2407,7 +2613,7 @@ export function AdminView({
               >
                 <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Coins className="w-4 h-4 text-[#D97706]" />
-                  <span>Crypto Treasury Wallets & Fees</span>
+                  <span>{t.admin.cryptoTreasuryTitle}</span>
                 </p>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -2445,10 +2651,11 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Deposit Wallet Address
+                    {t.admin.depositWalletAddrLabel}
                   </label>
                   <input
                     type="text"
+                    dir="ltr"
                     required
                     value={coinAddress}
                     onChange={(e) => setCoinAddress(e.target.value)}
@@ -2458,13 +2665,14 @@ export function AdminView({
 
                 <div>
                   <label className="block text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                    Destination Tag / Memo (XRP, XLM, TON)
+                    {t.admin.destTagMemoLabel}
                   </label>
                   <input
                     type="text"
+                    dir="ltr"
                     value={coinMemo}
                     onChange={(e) => setCoinMemo(e.target.value)}
-                    placeholder="Optional memo or destination tag"
+                    placeholder={t.common.optional}
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-[11px] text-[#111827] dark:text-[#F8FAFC]"
                   />
                 </div>
@@ -2472,7 +2680,7 @@ export function AdminView({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Min Dep ($)
+                      {t.admin.minDepLabel}
                     </label>
                     <input
                       type="number"
@@ -2483,7 +2691,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Min With ($)
+                      {t.admin.minWithLabel}
                     </label>
                     <input
                       type="number"
@@ -2494,7 +2702,7 @@ export function AdminView({
                   </div>
                   <div>
                     <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Fee ($)
+                      {t.admin.feeLabel}
                     </label>
                     <input
                       type="number"
@@ -2511,7 +2719,7 @@ export function AdminView({
                   disabled={busyId === 'crypto-net'}
                   className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Save {coinSymbol} ({networkCode}) Wallet Settings
+                  {fmt(t.admin.saveWalletBtn, { symbol: coinSymbol, networkCode })}
                 </button>
               </form>
             )}
@@ -2524,7 +2732,11 @@ export function AdminView({
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Megaphone className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
-                  <span>{editingDispatch ? 'Edit Dispatch' : 'Publish Fleet Dispatch'}</span>
+                  <span>
+                    {editingDispatch
+                      ? t.admin.editDispatchTitle
+                      : t.admin.publishDispatchTitle}
+                  </span>
                 </p>
                 {editingDispatch && (
                   <button
@@ -2537,7 +2749,7 @@ export function AdminView({
                     }}
                     className="text-[11px] font-semibold text-red-600 cursor-pointer"
                   >
-                    Cancel edit
+                    {t.admin.cancelEdit}
                   </button>
                 )}
               </div>
@@ -2547,9 +2759,15 @@ export function AdminView({
                 onChange={(e) => setDispCategory(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               >
-                <option value="Deployment">Deployment</option>
-                <option value="Hardware">Hardware</option>
-                <option value="Settlement">Settlement</option>
+                <option value="Deployment">
+                  {t.enums.dispatchCategories.Deployment ?? 'Deployment'}
+                </option>
+                <option value="Hardware">
+                  {t.enums.dispatchCategories.Hardware ?? 'Hardware'}
+                </option>
+                <option value="Settlement">
+                  {t.enums.dispatchCategories.Settlement ?? 'Settlement'}
+                </option>
               </select>
 
               <input
@@ -2557,7 +2775,7 @@ export function AdminView({
                 required
                 value={dispTitle}
                 onChange={(e) => setDispTitle(e.target.value)}
-                placeholder="Headline (e.g. 12 Kestrel H2 units live in Zurich)"
+                placeholder={t.admin.dispatchHeadlinePlaceholder}
                 className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
 
@@ -2566,7 +2784,7 @@ export function AdminView({
                 required
                 value={dispSummary}
                 onChange={(e) => setDispSummary(e.target.value)}
-                placeholder="Write operational summary..."
+                placeholder={t.admin.dispatchSummaryPlaceholder}
                 className="w-full p-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
 
@@ -2575,12 +2793,12 @@ export function AdminView({
                   type="text"
                   value={dispImageUrl}
                   onChange={(e) => setDispImageUrl(e.target.value)}
-                  placeholder="Optional story image URL..."
+                  placeholder={t.admin.dispatchImgPlaceholder}
                   className="flex-1 h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
                 <label className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Photo</span>
+                  <span>{t.common.photo}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -2596,7 +2814,11 @@ export function AdminView({
                 className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <FileCheck2 className="w-3.5 h-3.5" />
-                <span>{editingDispatch ? 'Update Dispatch' : 'Broadcast Live Update'}</span>
+                <span>
+                  {editingDispatch
+                    ? t.admin.updateDispatchBtn
+                    : t.admin.broadcastUpdateBtn}
+                </span>
               </button>
             </form>
 
@@ -2609,7 +2831,7 @@ export function AdminView({
                       {d.title}
                     </p>
                     <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-                      {d.category} · {d.publishedAt}
+                      {t.enums.dispatchCategories[d.category] ?? d.category} · {d.publishedAt}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -2623,7 +2845,7 @@ export function AdminView({
                         setDispImageUrl(d.imageUrl || '');
                       }}
                       className="w-8 h-8 rounded-lg border border-[#D1D5DB] dark:border-[#334155] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] cursor-pointer"
-                      aria-label={`Edit ${d.title}`}
+                      aria-label={`${t.common.edit} ${d.title}`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -2633,7 +2855,7 @@ export function AdminView({
                         disabled={busyId === d.id}
                         onClick={() => handleDeleteDispatch(d.id)}
                         className="w-8 h-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-700 dark:text-red-300 cursor-pointer"
-                        aria-label={`Delete ${d.title}`}
+                        aria-label={`${t.common.delete} ${d.title}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -2661,10 +2883,11 @@ export function AdminView({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Create New User Account
+                {t.admin.createUserTitle}
               </h3>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setShowCreateUser(false)}
                 className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#6B7280] cursor-pointer"
               >
@@ -2677,32 +2900,36 @@ export function AdminView({
               required
               value={newUserFullName}
               onChange={(e) => setNewUserFullName(e.target.value)}
-              placeholder="Full Name"
+              placeholder={t.admin.fullNamePlaceholder}
               className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
             />
             <input
               type="email"
+              dir="ltr"
               required
               value={newUserEmail}
               onChange={(e) => setNewUserEmail(e.target.value)}
-              placeholder="Email Address"
+              placeholder={t.admin.emailPlaceholder}
               className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
             />
             <div className="relative">
               <input
                 type={showNewUserPassword ? 'text' : 'password'}
+                dir="ltr"
                 required
                 minLength={6}
                 value={newUserPassword}
                 onChange={(e) => setNewUserPassword(e.target.value)}
-                placeholder="Temporary Password (min 6 chars)"
-                className="w-full h-10 pl-3 pr-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                placeholder={t.admin.tempPasswordPlaceholder}
+                className="w-full h-10 ps-3 pe-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
               <button
                 type="button"
                 onClick={() => setShowNewUserPassword((p) => !p)}
-                aria-label={showNewUserPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
+                aria-label={
+                  showNewUserPassword ? t.auth.hidePassword : t.auth.showPassword
+                }
+                className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
               >
                 {showNewUserPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -2711,7 +2938,7 @@ export function AdminView({
               <CountrySelectField
                 value={newUserCountry}
                 compact
-                placeholder="Click to select country"
+                placeholder={t.admin.countryPlaceholder}
                 onChange={(picked: CountryOption) => {
                   setNewUserCountry(picked.name);
                   const parsed = parseInternationalPhone(newUserPhone, picked.name);
@@ -2747,7 +2974,7 @@ export function AdminView({
               >
                 {assignableRoles.map((roleOpt) => (
                   <option key={roleOpt} value={roleOpt}>
-                    {ROLE_LABELS[roleOpt]}
+                    {t.enums.roles[roleOpt]}
                   </option>
                 ))}
               </select>
@@ -2756,15 +2983,15 @@ export function AdminView({
                 onChange={(e) => setNewUserKyc(e.target.value as KycStatus)}
                 className="h-10 px-2 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               >
-                <option value="verified">Verified</option>
-                <option value="pending">Pending</option>
-                <option value="unverified">Unverified</option>
+                <option value="verified">{t.enums.kycStatuses.verified}</option>
+                <option value="pending">{t.enums.kycStatuses.pending}</option>
+                <option value="unverified">{t.enums.kycStatuses.unverified}</option>
               </select>
               <input
                 type="number"
                 value={newUserBalance}
                 onChange={(e) => setNewUserBalance(e.target.value)}
-                placeholder="USD Bal"
+                placeholder={t.admin.usdBalPlaceholder}
                 className="h-10 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
             </div>
@@ -2776,7 +3003,7 @@ export function AdminView({
               >
                 {selectableDepartments.map((dept) => (
                   <option key={dept} value={dept}>
-                    {dept}
+                    {t.enums.departments[dept] ?? dept}
                   </option>
                 ))}
               </select>
@@ -2794,7 +3021,9 @@ export function AdminView({
               disabled={busyId === 'create-user'}
               className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              {busyId === 'create-user' ? 'Creating Account...' : 'Create Account'}
+              {busyId === 'create-user'
+                ? t.admin.creatingAccount
+                : t.admin.createAccountBtn}
             </button>
           </form>
         </div>
@@ -2817,7 +3046,7 @@ export function AdminView({
               <div className="min-w-0">
                 <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <KeyRound className="w-4 h-4 text-[#2563EB]" />
-                  <span>Technical Dept Password Reset</span>
+                  <span>{t.admin.pwResetModalTitle}</span>
                 </h3>
                 <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                   {pwResetModal.user.fullName} ({pwResetModal.user.email})
@@ -2825,6 +3054,7 @@ export function AdminView({
               </div>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setPwResetModal(null)}
                 className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#6B7280] cursor-pointer"
               >
@@ -2834,23 +3064,24 @@ export function AdminView({
 
             <div>
               <label className="block text-[10.5px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1">
-                New Account Password (min 6 characters)
+                {t.admin.newAccountPwLabel}
               </label>
               <div className="relative">
                 <input
                   type={showTechNewPw ? 'text' : 'password'}
+                  dir="ltr"
                   required
                   minLength={6}
                   value={techNewPw}
                   onChange={(e) => setTechNewPw(e.target.value)}
-                  placeholder="Enter new password for user"
-                  className="w-full h-10 pl-3 pr-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                  placeholder={t.admin.newAccountPwPlaceholder}
+                  className="w-full h-10 ps-3 pe-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowTechNewPw((p) => !p)}
-                  aria-label={showTechNewPw ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
+                  aria-label={showTechNewPw ? t.auth.hidePassword : t.auth.showPassword}
+                  className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
                 >
                   {showTechNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -2859,13 +3090,13 @@ export function AdminView({
 
             <div>
               <label className="block text-[10.5px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1">
-                Technical Department Security Note (Optional)
+                {t.admin.techNoteLabel}
               </label>
               <input
                 type="text"
                 value={techResetNote}
                 onChange={(e) => setTechResetNote(e.target.value)}
-                placeholder="e.g. Identity confirmed via compliance ticket"
+                placeholder={t.admin.techNotePlaceholder}
                 className="w-full h-10 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
             </div>
@@ -2884,7 +3115,9 @@ export function AdminView({
               disabled={busyId === 'tech-pw-reset'}
               className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              {busyId === 'tech-pw-reset' ? 'Applying Reset...' : 'Apply Technical Password Reset'}
+              {busyId === 'tech-pw-reset'
+                ? t.admin.applyingReset
+                : t.admin.applyResetBtn}
             </button>
           </form>
         </div>
@@ -2905,10 +3138,11 @@ export function AdminView({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Edit {editingUser.fullName}
+                {fmt(t.admin.editUserTitle, { name: editingUser.fullName })}
               </h3>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setEditingUser(null)}
                 className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#6B7280] cursor-pointer"
               >
@@ -2919,7 +3153,7 @@ export function AdminView({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Full Name
+                  {t.admin.fullNameLabel}
                 </label>
                 <input
                   type="text"
@@ -2931,7 +3165,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Country
+                  {t.admin.countryLabel}
                 </label>
                 <CountrySelectField
                   value={editCountry}
@@ -2951,7 +3185,7 @@ export function AdminView({
 
             <div>
               <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                Phone
+                {t.admin.phoneLabel}
               </label>
               <PhoneDialInputField
                 value={editPhone}
@@ -2969,7 +3203,7 @@ export function AdminView({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Company
+                  {t.admin.companyLabel}
                 </label>
                 <input
                   type="text"
@@ -2980,7 +3214,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  City
+                  {t.admin.cityLabel}
                 </label>
                 <input
                   type="text"
@@ -2994,7 +3228,7 @@ export function AdminView({
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Wallet Balance ($)
+                  {t.admin.walletBalanceLabel}
                 </label>
                 <input
                   type="number"
@@ -3006,7 +3240,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Held Escrow ($)
+                  {t.admin.heldEscrowLabel}
                 </label>
                 <input
                   type="number"
@@ -3018,7 +3252,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Grant 2x Days
+                  {t.admin.grant2xDaysLabel}
                 </label>
                 <input
                   type="number"
@@ -3033,24 +3267,24 @@ export function AdminView({
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  KYC Status
+                  {t.admin.kycStatusLabel}
                 </label>
                 <select
                   value={editKyc}
                   onChange={(e) => setEditKyc(e.target.value as KycStatus)}
                   className="w-full h-9 px-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                 >
-                  <option value="unverified">Unverified</option>
-                  <option value="pending">Pending</option>
-                  <option value="verified">Verified</option>
-                  <option value="rejected">Rejected</option>
+                  <option value="unverified">{t.enums.kycStatuses.unverified}</option>
+                  <option value="pending">{t.enums.kycStatuses.pending}</option>
+                  <option value="verified">{t.enums.kycStatuses.verified}</option>
+                  <option value="rejected">{t.enums.kycStatuses.rejected}</option>
                 </select>
               </div>
               {editingUser.role !== 'master_admin' && (
                 <>
                   <div>
                     <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Role
+                      {t.admin.roleLabel}
                     </label>
                     <select
                       value={editRole}
@@ -3059,22 +3293,22 @@ export function AdminView({
                     >
                       {assignableRoles.map((roleOpt) => (
                         <option key={roleOpt} value={roleOpt}>
-                          {ROLE_LABELS[roleOpt]}
+                          {t.enums.roles[roleOpt]}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                      Status
+                      {t.admin.statusLabel}
                     </label>
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value as AccountStatus)}
                       className="w-full h-9 px-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                     >
-                      <option value="active">Active</option>
-                      <option value="suspended">Suspended</option>
+                      <option value="active">{t.enums.accountStatuses.active}</option>
+                      <option value="suspended">{t.enums.accountStatuses.suspended}</option>
                     </select>
                   </div>
                 </>
@@ -3084,7 +3318,7 @@ export function AdminView({
             {editingUser.role !== 'master_admin' && editRole !== 'investor' && (
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-1">
-                  Corporate Department
+                  {t.admin.corpDeptLabel}
                 </label>
                 <select
                   value={editDepartment}
@@ -3093,7 +3327,7 @@ export function AdminView({
                 >
                   {selectableDepartments.map((dept) => (
                     <option key={dept} value={dept}>
-                      {dept}
+                      {t.enums.departments[dept] ?? dept}
                     </option>
                   ))}
                 </select>
@@ -3114,7 +3348,9 @@ export function AdminView({
               disabled={busyId === editingUser.id}
               className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              {busyId === editingUser.id ? 'Saving Changes...' : 'Save User Changes System-Wide'}
+              {busyId === editingUser.id
+                ? t.admin.savingChanges
+                : t.admin.saveUserChangesBtn}
             </button>
           </form>
         </div>
@@ -3136,10 +3372,15 @@ export function AdminView({
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1.5">
                 <Cpu className="w-4 h-4 text-[#2563EB]" />
-                <span>{editingRobot ? `Edit ${editingRobot.name}` : 'Add AI Robot'}</span>
+                <span>
+                  {editingRobot
+                    ? fmt(t.admin.editRobotTitle, { name: editingRobot.name })
+                    : t.admin.addRobotTitle}
+                </span>
               </h3>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setRobotModalOpen(false)}
                 className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#6B7280] cursor-pointer"
               >
@@ -3153,15 +3394,16 @@ export function AdminView({
                 required
                 value={rName}
                 onChange={(e) => setRName(e.target.value)}
-                placeholder="Machine Name"
+                placeholder={t.admin.machineNamePlaceholder}
                 className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
               <input
                 type="text"
+                dir="ltr"
                 required
                 value={rModel}
                 onChange={(e) => setRModel(e.target.value)}
-                placeholder="Model Code (e.g. NX-A7)"
+                placeholder={t.admin.modelCodePlaceholder}
                 className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
             </div>
@@ -3174,7 +3416,7 @@ export function AdminView({
               >
                 {ROBOT_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {t.enums.robotCategories[c]}
                   </option>
                 ))}
               </select>
@@ -3183,7 +3425,7 @@ export function AdminView({
                 required
                 value={rHub}
                 onChange={(e) => setRHub(e.target.value)}
-                placeholder="Facility Hub"
+                placeholder={t.admin.facilityHubPlaceholder}
                 className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
             </div>
@@ -3193,7 +3435,7 @@ export function AdminView({
               required
               value={rTagline}
               onChange={(e) => setRTagline(e.target.value)}
-              placeholder="Short tagline"
+              placeholder={t.admin.taglinePlaceholder}
               className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
             />
 
@@ -3201,14 +3443,14 @@ export function AdminView({
               rows={2}
               value={rDesc}
               onChange={(e) => setRDesc(e.target.value)}
-              placeholder="Detailed operational description..."
+              placeholder={t.admin.robotDescPlaceholder}
               className="w-full p-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
             />
 
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Price ($)
+                  {t.admin.priceLabel}
                 </label>
                 <input
                   type="number"
@@ -3220,7 +3462,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Daily Rate (%)
+                  {t.admin.dailyRateLabel}
                 </label>
                 <input
                   type="number"
@@ -3233,7 +3475,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Cycle (Days)
+                  {t.admin.cycleDaysLabel}
                 </label>
                 <input
                   type="number"
@@ -3248,7 +3490,7 @@ export function AdminView({
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Total Units
+                  {t.admin.totalUnitsLabel}
                 </label>
                 <input
                   type="number"
@@ -3260,7 +3502,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Open Units
+                  {t.admin.openUnitsLabel}
                 </label>
                 <input
                   type="number"
@@ -3272,7 +3514,7 @@ export function AdminView({
               </div>
               <div>
                 <label className="block text-[10px] text-[#6B7280] dark:text-[#94A3B8] mb-0.5">
-                  Ref Bonus ($)
+                  {t.admin.refBonusLabel}
                 </label>
                 <input
                   type="number"
@@ -3289,12 +3531,12 @@ export function AdminView({
                 type="text"
                 value={rImageUrl}
                 onChange={(e) => setRImageUrl(e.target.value)}
-                placeholder="Robot image URL or upload..."
+                placeholder={t.admin.robotImgPlaceholder}
                 className="flex-1 h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
               />
               <label className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[11px] font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                <span>Photo</span>
+                <span>{t.common.photo}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -3318,7 +3560,7 @@ export function AdminView({
               disabled={busyId === 'robot-save'}
               className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              {editingRobot ? 'Save Robot Changes' : 'Publish Robot to Fleet'}
+              {editingRobot ? t.admin.saveRobotBtn : t.admin.publishRobotBtn}
             </button>
           </form>
         </div>
@@ -3342,6 +3584,7 @@ export function AdminView({
               </p>
               <button
                 type="button"
+                aria-label={t.common.close}
                 onClick={() => setPreviewImg(null)}
                 className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-[#374151] dark:text-[#CBD5E1] cursor-pointer"
               >

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n.tsx';
 import type { FleetDispatch } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 import { RobotImage } from './RobotImage.tsx';
 
 interface NewsViewProps {
@@ -57,17 +58,20 @@ export function NewsView({ dispatches, initialArticleId }: NewsViewProps) {
   return (
     <div className="pb-6 space-y-4">
       <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+        <div className="min-w-0">
+          <h1 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F8FAFC] truncate">
             {t.news.headerTitle}
           </h1>
-          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
             {t.news.headerSub}
           </p>
         </div>
-        <span className="px-2 py-1 rounded-md bg-[#F1F5F9] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] font-mono text-[10.5px] font-semibold text-[#475569] dark:text-[#CBD5E1]">
-          {fmt(t.news.storiesCount, { count: dispatches.length })}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="font-mono text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap">
+            {fmt(t.news.storiesCount, { count: dispatches.length })}
+          </span>
+          <LanguageSelector variant="compact" />
+        </div>
       </header>
 
       <div className="px-4 space-y-4">

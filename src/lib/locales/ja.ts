@@ -792,6 +792,21 @@ export const ja: TranslationDict = {
     fleetRowSummary: '{price} · 日利 {rate}% · 紹介 +{bonus}',
     rentalRowSummary: '{owner} · {payout}/日 ({multiplier}x)',
     errReplyRequired: '返信メッセージを入力するか、PNG/JPG/WebP画像を添付してください。',
+    storageLocalWarningTitle: 'コンテナ内ローカルストレージ稼働中 ({mode})',
+    storageLocalWarningDesc:
+      'このサーバー稼働中はページ再読み込みでもアカウントは維持されますが、DATABASE_URL または SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY が未設定の場合、コンテナ再起動時に初期状態へ戻ります。下のバックアップで保存・復元できます。',
+    storageHostedTitle: '永続クラウドデータベース接続中 ({mode})',
+    storageHostedDesc:
+      '部門およびユーザー作成のアカウントはすべてコンテナ外のクラウドへ永続保存されます。',
+    exportBackupBtn: 'JSONバックアップを書き出す',
+    importBackupBtn: 'JSONバックアップを復元',
+    exportingBackup: '書き出し中...',
+    importingBackup: '復元中...',
+    fbBackupExported: '完全バックアップをダウンロードしました（{count} 件）。',
+    fbBackupRestored: 'データベースバックアップを復元しました（{count} 件）。',
+    errBackupFailed: 'データベースバックアップを処理できませんでした。',
+    loadMoreFleet: 'さらに {count} 台読み込む',
+    showAllFleet: 'すべて表示 ({count})',
   },
   news: {
     headerTitle: 'フリート最新情報',

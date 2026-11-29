@@ -809,6 +809,21 @@ export const fr: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/j · Par. +{bonus}',
     rentalRowSummary: '{owner} · {payout}/j ({multiplier}x)',
     errReplyRequired: 'Saisissez un message ou joignez une image PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'Stockage local du conteneur actif ({mode})',
+    storageLocalWarningDesc:
+      'Les comptes survivent aux rechargements sur ce serveur actif, mais un redémarrage du conteneur réinitialise la base sauf si DATABASE_URL ou SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY est configuré. Utilisez Sauvegarde ci-dessous pour exporter ou restaurer.',
+    storageHostedTitle: 'Base de données cloud permanente active ({mode})',
+    storageHostedDesc:
+      'Tous les comptes créés par les opérations et les utilisateurs sont stockés de façon permanente hors de ce conteneur.',
+    exportBackupBtn: 'Exporter la sauvegarde JSON',
+    importBackupBtn: 'Restaurer une sauvegarde JSON',
+    exportingBackup: 'Exportation...',
+    importingBackup: 'Restauration...',
+    fbBackupExported: 'Sauvegarde complète téléchargée ({count} comptes).',
+    fbBackupRestored: 'Sauvegarde restaurée ({count} comptes).',
+    errBackupFailed: 'Impossible de traiter la sauvegarde de la base.',
+    loadMoreFleet: 'Charger {count} de plus',
+    showAllFleet: 'Tout afficher ({count})',
   },
   news: {
     headerTitle: 'Actualités Flotte',

@@ -800,6 +800,21 @@ export const hi: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/दिन · रेफर +{bonus}',
     rentalRowSummary: '{owner} · {payout}/दिन ({multiplier}x)',
     errReplyRequired: 'उत्तर संदेश दर्ज करें या PNG/JPG/WebP चित्र संलग्न करें।',
+    storageLocalWarningTitle: 'कंटेनर लोकल स्टोरेज सक्रिय ({mode})',
+    storageLocalWarningDesc:
+      'इस चलते सर्वर पर पेज रीलोड करने पर खाते बने रहते हैं, लेकिन जब तक DATABASE_URL या SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY कॉन्फ़िगर न हो, कंटेनर रीस्टार्ट होने पर प्रारंभिक डेटाबेस रीसेट हो जाता है। नीचे दिए बैकअप से एक्सपोर्ट या रीस्टोर करें।',
+    storageHostedTitle: 'स्थायी क्लाउड डेटाबेस सक्रिय ({mode})',
+    storageHostedDesc:
+      'कॉर्पोरेट ऑप्स और उपयोगकर्ताओं द्वारा बनाए गए सभी खाते इस कंटेनर के बाहर स्थायी रूप से सुरक्षित हैं।',
+    exportBackupBtn: 'बैकअप JSON एक्सपोर्ट करें',
+    importBackupBtn: 'बैकअप JSON रीस्टोर करें',
+    exportingBackup: 'एक्सपोर्ट हो रहा है...',
+    importingBackup: 'रीस्टोर हो रहा है...',
+    fbBackupExported: 'पूर्ण डेटाबेस बैकअप डाउनलोड हुआ ({count} खाते)।',
+    fbBackupRestored: 'डेटाबेस बैकअप रीस्टोर हुआ ({count} खाते)।',
+    errBackupFailed: 'डेटाबेस बैकअप प्रोसेस करने में असमर्थ।',
+    loadMoreFleet: '{count} और लोड करें',
+    showAllFleet: 'सभी दिखाएं ({count})',
   },
   news: {
     headerTitle: 'फ्लीट अपडेट्स',

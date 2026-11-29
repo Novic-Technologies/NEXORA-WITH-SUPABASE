@@ -23,7 +23,21 @@ import type {
   WalletTransaction,
 } from '../types.ts';
 
-let inMemoryAuthToken: string | null = null;
+const AUTH_TOKEN_STORAGE_KEY = 'nexora_session_token';
+
+function readStoredAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return (
+      window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+      window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
+
+let inMemoryAuthToken: string | null = readStoredAuthToken();
 let unauthorizedHandler: ((message: string) => void) | null = null;
 
 export function getAuthToken(): string | null {
@@ -32,6 +46,18 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null): void {
   inMemoryAuthToken = token;
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      window.sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
 }
 
 export function setUnauthorizedHandler(
@@ -325,6 +351,23 @@ export function fetchTransactions(): Promise<{ transactions: WalletTransaction[]
 // Corporate Departments Full Operations Endpoints
 export function fetchAdminOverview(): Promise<AdminOverviewData> {
   return apiRequest<AdminOverviewData>('/api/admin/overview');
+}
+
+export function exportAdminDatabase(): Promise<{
+  exportedAt: string;
+  storageMode: string;
+  snapshot: unknown;
+}> {
+  return apiRequest('/api/admin/export-db');
+}
+
+export function importAdminDatabase(
+  snapshot: unknown
+): Promise<{ ok: boolean; usersCount: number; storageMode: string }> {
+  return apiRequest('/api/admin/import-db', {
+    method: 'POST',
+    body: JSON.stringify({ snapshot }),
+  });
 }
 
 export function reviewAdminTransaction(

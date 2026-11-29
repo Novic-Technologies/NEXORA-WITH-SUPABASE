@@ -19,6 +19,7 @@ import type {
   SiteConfig,
   WalletTransaction,
 } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 import { RobotImage } from './RobotImage.tsx';
 
 interface MachinesViewProps {
@@ -175,23 +176,26 @@ export function MachinesView({
           )}
         </div>
 
-        {investor ? (
-          <button
-            type="button"
-            onClick={() => onOpenDeposit()}
-            className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 border border-[#BFDBFE] dark:border-[#3B82F6]/40 text-[#1D4ED8] dark:text-[#93C5FD] text-xs font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {formatUsd(investor.walletBalance)}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onRequireAuth}
-            className="px-3.5 py-1.5 rounded-lg bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {t.common.signIn}
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <LanguageSelector variant="compact" />
+          {investor ? (
+            <button
+              type="button"
+              onClick={() => onOpenDeposit()}
+              className="px-3 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 border border-[#BFDBFE] dark:border-[#3B82F6]/40 text-[#1D4ED8] dark:text-[#93C5FD] text-xs font-mono font-semibold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {formatUsd(investor.walletBalance)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequireAuth}
+              className="px-3.5 py-1.5 rounded-lg bg-[#0B1220] dark:bg-[#2563EB] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.common.signIn}
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="px-4 space-y-4">

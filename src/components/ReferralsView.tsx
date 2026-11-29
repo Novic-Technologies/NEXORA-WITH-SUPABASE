@@ -9,14 +9,16 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { formatDateTime, formatUsd } from '../lib/api.ts';
+import { formatUsd } from '../lib/api.ts';
 import { copyTextToClipboard } from '../lib/clipboard.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type {
   InvestorProfile,
   ReferralSummary,
   RobotMachine,
   SiteConfig,
 } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface ReferralsViewProps {
   investor: InvestorProfile;
@@ -37,6 +39,7 @@ export function ReferralsView({
   onBack,
   onBrowseRobots,
 }: ReferralsViewProps) {
+  const { t, fmt, formatDateTime, localizeSiteConfig } = useI18n();
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
 
   const code = summary?.referralCode || investor.referralCode;
@@ -48,6 +51,8 @@ export function ReferralsView({
   const rewardRate = summary?.rewardRatePct ?? siteConfig?.referralRewardRatePct ?? 5.5;
   const boostDays =
     summary?.doubleYieldDaysPerInvite ?? siteConfig?.referralDoubleYieldDays ?? 7;
+  const localizedSite = localizeSiteConfig(siteConfig, 650);
+  const brandName = localizedSite?.brandName || siteConfig?.brandName || 'Nexora AI';
 
   const copyText = async (which: 'code' | 'link', val: string) => {
     const ok = await copyTextToClipboard(val);
@@ -61,8 +66,8 @@ export function ReferralsView({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `${siteConfig?.brandName || 'Nexora AI'} Invite`,
-          text: `Join ${siteConfig?.brandName || 'Nexora AI'} with invite code ${code} to rent live AI robots.`,
+          title: fmt(t.referrals.shareTitle, { brandName }),
+          text: fmt(t.referrals.shareText, { brandName, code }),
           url: inviteLink,
         });
         return;
@@ -75,35 +80,37 @@ export function ReferralsView({
 
   return (
     <div className="pb-6 space-y-4">
-      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back"
-          className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-            Team & Invite Rewards
-          </h1>
-          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-            {rewardRate}% cash bonus + 2x daily yields on invitee deposit
-          </p>
+      <header className="sticky top-0 z-30 h-14 px-4 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t.common.back}
+            className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
+              {t.referrals.headerTitle}
+            </h1>
+            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
+              {fmt(t.referrals.headerSub, { rate: rewardRate })}
+            </p>
+          </div>
         </div>
+        <LanguageSelector variant="compact" />
       </header>
 
       <div className="px-4 space-y-4">
-        {/* Hero Referral Card */}
         <section className="rounded-2xl bg-[#111827] dark:bg-[#0F172A] border border-[#1F2937] dark:border-[#1E293B] text-white p-4 space-y-3.5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-[10.5px] font-mono uppercase tracking-wider text-[#60A5FA]">
-                Partner Referral Program
+                {t.referrals.programBadge}
               </p>
               <h2 className="mt-1 font-display text-base font-bold leading-snug">
-                {siteConfig?.referralHeadline || 'Invite Investors & Earn 2x Daily Yields'}
+                {localizedSite?.referralHeadline || t.overview.defaultReferralHeadline}
               </h2>
             </div>
             <div className="w-9 h-9 rounded-xl bg-white/10 text-[#34D399] flex items-center justify-center shrink-0">
@@ -112,16 +119,14 @@ export function ReferralsView({
           </div>
 
           <p className="text-xs text-[#CBD5E1] leading-relaxed">
-            {siteConfig?.referralDescription ||
-              `When your invitee registers and completes an approved deposit, you receive ${rewardRate}% instant cash (e.g. $143 on a $2,600 Veridian A7 allocation) plus ${boostDays} days of 2x daily yields on your rented robots.`}
+            {localizedSite?.referralDescription || t.overview.defaultReferralDescription}
           </p>
 
-          {/* Invite Code & Share Controls */}
           <div className="rounded-xl bg-white/5 border border-white/10 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
-                  Your Invite Code
+                  {t.referrals.yourInviteCode}
                 </p>
                 <p className="font-mono text-base font-bold tracking-wide text-white">
                   {code}
@@ -135,12 +140,12 @@ export function ReferralsView({
                 {copied === 'code' ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-[#059669]" />
-                    <span>Copied</span>
+                    <span>{t.common.copied}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Code</span>
+                    <span>{t.referrals.copyCode}</span>
                   </>
                 )}
               </button>
@@ -157,7 +162,9 @@ export function ReferralsView({
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copied === 'link' ? 'Link Copied' : 'Copy Invite Link'}</span>
+                <span>
+                  {copied === 'link' ? t.referrals.linkCopied : t.referrals.copyInviteLink}
+                </span>
               </button>
               <button
                 type="button"
@@ -165,32 +172,41 @@ export function ReferralsView({
                 className="h-9 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>Invite Member</span>
+                <span>{t.referrals.inviteMember}</span>
               </button>
             </div>
           </div>
         </section>
 
-        {/* Team & 2x Boost Stats */}
         <div className="grid grid-cols-3 bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl divide-x divide-[#E5E7EB] dark:divide-[#1E293B]">
           <div className="p-3">
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Team Size</p>
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.referrals.teamSize}
+            </p>
             <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#111827] dark:text-[#F8FAFC]">
               {summary?.totalTeamMembers ?? 0}
             </p>
             <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-              {summary?.qualifyingDepositors ?? 0} funded
+              {fmt(t.referrals.fundedCount, {
+                count: summary?.qualifyingDepositors ?? 0,
+              })}
             </p>
           </div>
           <div className="p-3">
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Cash Earned</p>
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.referrals.cashEarned}
+            </p>
             <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#059669] dark:text-[#34D399]">
               {formatUsd(summary?.totalReferralEarned ?? investor.referralBonusEarned)}
             </p>
-            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">Paid to wallet</p>
+            <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.referrals.paidToWallet}
+            </p>
           </div>
           <div className="p-3">
-            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">Daily Boost</p>
+            <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+              {t.referrals.dailyBoost}
+            </p>
             <p
               className={`mt-1 font-mono text-base font-bold ${
                 summary?.doubleYieldActive
@@ -198,10 +214,12 @@ export function ReferralsView({
                   : 'text-[#111827] dark:text-[#F8FAFC]'
               }`}
             >
-              {summary?.doubleYieldActive ? '2.0x ON' : '1.0x'}
+              {summary?.doubleYieldActive ? t.referrals.boostOn : t.referrals.boostOff}
             </p>
             <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-              {summary?.doubleYieldActive ? 'Double yield' : 'Invite to unlock'}
+              {summary?.doubleYieldActive
+                ? t.referrals.doubleYieldLabel
+                : t.referrals.inviteToUnlock}
             </p>
           </div>
         </div>
@@ -214,10 +232,12 @@ export function ReferralsView({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
-                  2x Double Daily Yield Active
+                  {t.referrals.doubleActiveTitle}
                 </p>
                 <p className="text-[11px] text-emerald-800 dark:text-emerald-300 truncate">
-                  Active until {formatDateTime(summary.doubleYieldActiveUntil)}
+                  {fmt(t.referrals.activeUntil, {
+                    date: formatDateTime(summary.doubleYieldActiveUntil),
+                  })}
                 </p>
               </div>
             </div>
@@ -226,20 +246,19 @@ export function ReferralsView({
               onClick={onBrowseRobots}
               className="px-3 py-1.5 rounded-lg bg-[#059669] text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer"
             >
-              Rent 2x Unit
+              {t.referrals.rent2xUnitBtn}
             </button>
           </div>
         )}
 
-        {/* Reward Schedule Across All Machines */}
         <section className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-bold text-[#111827] dark:text-[#F8FAFC]">
-                Reward Tiers by Machine Value
+                {t.referrals.tiersTitle}
               </h3>
               <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Paid the day your invitee&apos;s deposit is approved
+                {t.referrals.tiersSub}
               </p>
             </div>
             <Sparkles className="w-4 h-4 text-[#2563EB] dark:text-[#60A5FA]" />
@@ -263,16 +282,21 @@ export function ReferralsView({
                       {robot.name}
                     </p>
                     <p className="text-[10.5px] font-mono text-[#6B7280] dark:text-[#94A3B8]">
-                      Lease {formatUsd(robot.rentalPrice).replace('.00', '')} · 2x yield{' '}
-                      {formatUsd(doubleDaily)}/d
+                      {fmt(t.referrals.leaseLabel, {
+                        price: formatUsd(robot.rentalPrice).replace('.00', ''),
+                      })}{' '}
+                      ·{' '}
+                      {fmt(t.referrals.yield2xLabel, {
+                        payout: formatUsd(doubleDaily),
+                      })}
                     </p>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="text-end shrink-0">
                     <p className="font-mono font-bold text-[#059669] dark:text-[#34D399]">
                       +{formatUsd(rewardUsd)}
                     </p>
                     <p className="text-[10px] text-[#2563EB] dark:text-[#60A5FA] font-semibold">
-                      +{boostDays}d 2x yield
+                      {fmt(t.referrals.boostDaysTag, { days: boostDays })}
                     </p>
                   </div>
                 </div>
@@ -281,11 +305,12 @@ export function ReferralsView({
           </div>
         </section>
 
-        {/* Team Members List */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-sm font-bold text-[#111827] dark:text-[#F8FAFC]">
-              Your Team Members ({summary?.teamMembers.length ?? 0})
+              {fmt(t.referrals.teamMembersTitle, {
+                count: summary?.teamMembers.length ?? 0,
+              })}
             </h3>
             <Users className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8]" />
           </div>
@@ -295,11 +320,10 @@ export function ReferralsView({
           ) : (summary?.teamMembers.length ?? 0) === 0 ? (
             <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-5 py-8 text-center">
               <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                No team members yet
+                {t.referrals.noTeamYet}
               </p>
               <p className="mt-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-                Share your invite code <strong>{code}</strong> to earn {rewardRate}% cash bonuses
-                and double daily yields.
+                {fmt(t.referrals.noTeamDesc, { code, rate: rewardRate })}
               </p>
             </div>
           ) : (
@@ -326,12 +350,15 @@ export function ReferralsView({
                       </p>
                       <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8] truncate">
                         {m.hasDeposited
-                          ? `Deposited ${formatUsd(m.totalDeposited)} · ${m.activeRentalsCount} unit(s)`
-                          : 'Joined · Awaiting first deposit'}
+                          ? fmt(t.referrals.memberFundedSub, {
+                              amount: formatUsd(m.totalDeposited),
+                              units: m.activeRentalsCount,
+                            })
+                          : t.referrals.memberPendingSub}
                       </p>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="text-end shrink-0">
                     <p
                       className={`font-mono text-xs font-bold ${
                         m.hasDeposited
@@ -339,10 +366,12 @@ export function ReferralsView({
                           : 'text-[#D97706]'
                       }`}
                     >
-                      {m.hasDeposited ? `+${formatUsd(m.rewardGeneratedUsd)}` : 'Pending'}
+                      {m.hasDeposited
+                        ? `+${formatUsd(m.rewardGeneratedUsd)}`
+                        : t.enums.txStatuses.pending}
                     </p>
                     <p className="text-[10px] text-[#6B7280] dark:text-[#94A3B8]">
-                      {m.hasDeposited ? 'Reward paid' : 'On deposit'}
+                      {m.hasDeposited ? t.referrals.rewardPaid : t.referrals.onDeposit}
                     </p>
                   </div>
                 </div>

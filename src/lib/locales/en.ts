@@ -816,6 +816,21 @@ export const en: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/d · Ref +{bonus}',
     rentalRowSummary: '{owner} · {payout}/d ({multiplier}x)',
     errReplyRequired: 'Enter a reply message or attach a PNG/JPG/WebP picture.',
+    storageLocalWarningTitle: 'Container Storage Active ({mode})',
+    storageLocalWarningDesc:
+      'Accounts survive page reloads on this running server, but cloud container restarts or redeploys reset to the seed database unless DATABASE_URL or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY is configured. Use Backup below to export or restore accounts anytime.',
+    storageHostedTitle: 'Permanent Cloud Database Active ({mode})',
+    storageHostedDesc:
+      'All Corporate Ops and user-created accounts are stored permanently outside this container.',
+    exportBackupBtn: 'Export Backup JSON',
+    importBackupBtn: 'Restore Backup JSON',
+    exportingBackup: 'Exporting...',
+    importingBackup: 'Restoring...',
+    fbBackupExported: 'Full database backup downloaded ({count} accounts).',
+    fbBackupRestored: 'Database backup restored ({count} accounts).',
+    errBackupFailed: 'Unable to process database backup.',
+    loadMoreFleet: 'Load {count} more',
+    showAllFleet: 'Show all ({count})',
   },
   news: {
     headerTitle: 'Fleet Updates',

@@ -9,8 +9,9 @@ import {
   Gift,
   Wallet,
 } from 'lucide-react';
-import { formatDateTime } from '../lib/api.ts';
+import { useI18n } from '../lib/i18n.tsx';
 import type { AppNotification, NotificationCategory } from '../types.ts';
+import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface NotificationsViewProps {
   notifications: AppNotification[];
@@ -30,15 +31,6 @@ const CATEGORY_ICON: Record<NotificationCategory, typeof Bell> = {
   system: Bell,
 };
 
-const CATEGORY_LABEL: Record<NotificationCategory, string> = {
-  transfer: 'Transfers',
-  kyc: 'Verification',
-  referral: 'Team & Rewards',
-  rental: 'Machines',
-  admin: 'Department Notice',
-  system: 'System',
-};
-
 export function NotificationsView({
   notifications,
   loading,
@@ -47,6 +39,7 @@ export function NotificationsView({
   onMarkAllRead,
   onNavigateAction,
 }: NotificationsViewProps) {
+  const { t, fmt, formatDateTime } = useI18n();
   const [filter, setFilter] = useState<'all' | 'unread' | 'transfer' | 'referral' | 'system'>('all');
 
   const unreadCount = useMemo(
@@ -73,42 +66,47 @@ export function NotificationsView({
           <button
             type="button"
             onClick={onBack}
-            aria-label="Back"
+            aria-label={t.common.back}
             className="w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#1E293B] flex items-center justify-center text-[#111827] dark:text-[#F8FAFC] shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
           </button>
           <div className="min-w-0">
             <h1 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC] truncate">
-              Notifications
+              {t.notifications.headerTitle}
             </h1>
             <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] truncate">
-              {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
+              {unreadCount > 0
+                ? fmt(t.notifications.unreadCountLabel, { count: unreadCount })
+                : t.notifications.allCaughtUp}
             </p>
           </div>
         </div>
 
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={() => void onMarkAllRead()}
-            className="px-2.5 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#93C5FD] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <CheckCheck className="w-3.5 h-3.5" />
-            <span>Mark all read</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void onMarkAllRead()}
+              className="px-2.5 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#93C5FD] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>{t.notifications.markAllRead}</span>
+            </button>
+          )}
+          <LanguageSelector variant="compact" />
+        </div>
       </header>
 
       <div className="px-4 space-y-4">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {(
             [
-              ['all', `All (${notifications.length})`],
-              ['unread', `Unread (${unreadCount})`],
-              ['transfer', 'Transfers'],
-              ['referral', 'Team & Rewards'],
-              ['system', 'System'],
+              ['all', fmt(t.notifications.filterAll, { count: notifications.length })],
+              ['unread', fmt(t.notifications.filterUnread, { count: unreadCount })],
+              ['transfer', t.notifications.filterTransfers],
+              ['referral', t.notifications.filterReferrals],
+              ['system', t.notifications.filterSystem],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -141,10 +139,10 @@ export function NotificationsView({
               <Bell className="w-5 h-5" />
             </div>
             <p className="mt-3 text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
-              No notifications in this view
+              {t.notifications.emptyTitle}
             </p>
             <p className="mt-1 text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
-              Deposit approvals, referral bonuses, KYC updates, and announcements arrive here.
+              {t.notifications.emptyDesc}
             </p>
           </div>
         ) : (
@@ -163,7 +161,7 @@ export function NotificationsView({
                       onNavigateAction(item.actionScreen);
                     }
                   }}
-                  className={`w-full text-left rounded-2xl border p-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                  className={`w-full text-start rounded-2xl border p-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
                     item.read
                       ? 'bg-white dark:bg-[#111827] border-[#E5E7EB] dark:border-[#1E293B]'
                       : 'bg-[#EFF6FF]/60 dark:bg-[#1E293B] border-[#BFDBFE] dark:border-[#3B82F6]/40'
@@ -183,11 +181,12 @@ export function NotificationsView({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10.5px] font-medium text-[#6B7280] dark:text-[#94A3B8]">
-                        {CATEGORY_LABEL[item.category]} · {formatDateTime(item.createdAt)}
+                        {t.notifications.categories[item.category] ?? item.category} ·{' '}
+                        {formatDateTime(item.createdAt)}
                       </span>
                       {!item.read && (
                         <span className="text-[10px] font-bold text-[#2563EB] dark:text-[#60A5FA] shrink-0">
-                          New
+                          {t.common.newLabel}
                         </span>
                       )}
                     </div>

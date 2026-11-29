@@ -845,6 +845,19 @@ export interface TranslationDict {
     fleetRowSummary: string;
     rentalRowSummary: string;
     errReplyRequired: string;
+    storageLocalWarningTitle: string;
+    storageLocalWarningDesc: string;
+    storageHostedTitle: string;
+    storageHostedDesc: string;
+    exportBackupBtn: string;
+    importBackupBtn: string;
+    exportingBackup: string;
+    importingBackup: string;
+    fbBackupExported: string;
+    fbBackupRestored: string;
+    errBackupFailed: string;
+    loadMoreFleet: string;
+    showAllFleet: string;
   };
   news: {
     headerTitle: string;

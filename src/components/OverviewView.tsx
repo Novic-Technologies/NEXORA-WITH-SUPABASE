@@ -87,6 +87,7 @@ export function OverviewView({
 
         {investor ? (
           <div className="flex items-center gap-1.5">
+            <LanguageSelector variant="compact" />
             <button
               type="button"
               onClick={onOpenNotifications}

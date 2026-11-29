@@ -811,6 +811,21 @@ export const de: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/Tag · Ref +{bonus}',
     rentalRowSummary: '{owner} · {payout}/Tag ({multiplier}x)',
     errReplyRequired: 'Antworttext eingeben oder ein PNG/JPG/WebP-Bild anhängen.',
+    storageLocalWarningTitle: 'Lokaler Container-Speicher aktiv ({mode})',
+    storageLocalWarningDesc:
+      'Konten überleben Seiten-Neuladen auf diesem laufenden Server, aber ein Container-Neustart setzt auf die Ausgangsdatenbank zurück, sofern DATABASE_URL oder SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY nicht gesetzt ist. Nutzen Sie Backup unten zum Export/Import.',
+    storageHostedTitle: 'Permanente Cloud-Datenbank aktiv ({mode})',
+    storageHostedDesc:
+      'Alle von Corporate Ops und Nutzern erstellten Konten werden dauerhaft außerhalb dieses Containers gespeichert.',
+    exportBackupBtn: 'Backup-JSON exportieren',
+    importBackupBtn: 'Backup-JSON wiederherstellen',
+    exportingBackup: 'Exportiere...',
+    importingBackup: 'Stelle wieder her...',
+    fbBackupExported: 'Vollständiges Datenbank-Backup heruntergeladen ({count} Konten).',
+    fbBackupRestored: 'Datenbank-Backup wiederhergestellt ({count} Konten).',
+    errBackupFailed: 'Datenbank-Backup konnte nicht verarbeitet werden.',
+    loadMoreFleet: '{count} weitere laden',
+    showAllFleet: 'Alle anzeigen ({count})',
   },
   news: {
     headerTitle: 'Flotten-Updates',

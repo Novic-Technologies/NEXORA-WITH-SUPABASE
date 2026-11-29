@@ -807,6 +807,21 @@ export const ru: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/д · Реф +{bonus}',
     rentalRowSummary: '{owner} · {payout}/д ({multiplier}x)',
     errReplyRequired: 'Введите ответ или прикрепите изображение PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'Активно локальное хранилище контейнера ({mode})',
+    storageLocalWarningDesc:
+      'Аккаунты сохраняются при перезагрузке страницы на работающем сервере, но перезапуск контейнера сбрасывает базу к исходной, если не настроены DATABASE_URL или SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Используйте резервную копию ниже.',
+    storageHostedTitle: 'Постоянная облачная БД подключена ({mode})',
+    storageHostedDesc:
+      'Все аккаунты, созданные отделами и пользователями, постоянно сохраняются вне этого контейнера.',
+    exportBackupBtn: 'Экспорт резервной копии JSON',
+    importBackupBtn: 'Восстановить копию JSON',
+    exportingBackup: 'Экспорт...',
+    importingBackup: 'Восстановление...',
+    fbBackupExported: 'Полная резервная копия скачана ({count} акк.).',
+    fbBackupRestored: 'База данных восстановлена ({count} акк.).',
+    errBackupFailed: 'Не удалось обработать резервную копию базы данных.',
+    loadMoreFleet: 'Загрузить ещё {count}',
+    showAllFleet: 'Показать все ({count})',
   },
   news: {
     headerTitle: 'Новости парка',

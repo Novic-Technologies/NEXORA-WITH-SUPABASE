@@ -797,6 +797,21 @@ export const ar: TranslationDict = {
     fleetRowSummary: '{price} · {rate}%/يوم · إحالة +{bonus}',
     rentalRowSummary: '{owner} · {payout}/يوم ({multiplier}x)',
     errReplyRequired: 'أدخل رسالة رد أو أرفق صورة PNG/JPG/WebP.',
+    storageLocalWarningTitle: 'تخزين الحاوية المحلي نشط ({mode})',
+    storageLocalWarningDesc:
+      'تبقى الحسابات عند إعادة تحميل الصفحة على هذا الخادم النشط، ولكن إعادة تشغيل الحاوية تعيد قاعدة البيانات الأولية ما لم يتم إعداد DATABASE_URL أو SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. استخدم النسخ الاحتياطي أدناه للتصدير أو الاستعادة.',
+    storageHostedTitle: 'قاعدة البيانات السحابية الدائمة نشطة ({mode})',
+    storageHostedDesc:
+      'يتم حفظ جميع حسابات العمليات والمستخدمين بشكل دائم خارج هذه الحاوية.',
+    exportBackupBtn: 'تصدير نسخة احتياطية JSON',
+    importBackupBtn: 'استعادة نسخة احتياطية JSON',
+    exportingBackup: 'جارٍ التصدير...',
+    importingBackup: 'جارٍ الاستعادة...',
+    fbBackupExported: 'تم تنزيل النسخة الاحتياطية الكاملة ({count} حساب).',
+    fbBackupRestored: 'تمت استعادة النسخة الاحتياطية ({count} حساب).',
+    errBackupFailed: 'تعذّر معالجة النسخة الاحتياطية لقاعدة البيانات.',
+    loadMoreFleet: 'تحميل {count} إضافية',
+    showAllFleet: 'عرض الكل ({count})',
   },
   news: {
     headerTitle: 'تحديثات الأسطول',

@@ -44,7 +44,9 @@ import {
   hashPassword,
   isDoubleYieldActive,
   isPostgresEnabled,
+  isSupabaseHttpsEnabled,
   loadDatabase,
+  normalizeLoadedState,
   sanitizeInvestor,
   saveDatabase,
   syncRentalMultiplier,
@@ -296,28 +298,15 @@ function extractToken(req: Request): { token: string | null; viaCookie: boolean 
   return { token: null, viaCookie: false };
 }
 
-function isCrossSiteContext(req: Request): boolean {
-  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
-  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-  return dest === 'iframe' || site === 'cross-site';
-}
-
 function setSessionCookie(req: Request, res: Response, token: string): void {
-  const proto = req.headers['x-forwarded-proto'];
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   const isHttps = req.secure || proto === 'https';
   const maxAgeSec = 7 * 24 * 60 * 60;
   if (isHttps) {
-    if (isCrossSiteContext(req)) {
-      res.setHeader(
-        'Set-Cookie',
-        `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
-      );
-    } else {
-      res.setHeader(
-        'Set-Cookie',
-        `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=Lax`
-      );
-    }
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
   } else {
     res.setHeader(
       'Set-Cookie',
@@ -327,20 +316,13 @@ function setSessionCookie(req: Request, res: Response, token: string): void {
 }
 
 function clearSessionCookie(req: Request, res: Response): void {
-  const proto = req.headers['x-forwarded-proto'];
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   const isHttps = req.secure || proto === 'https';
   if (isHttps) {
-    if (isCrossSiteContext(req)) {
-      res.setHeader(
-        'Set-Cookie',
-        `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
-      );
-    } else {
-      res.setHeader(
-        'Set-Cookie',
-        `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`
-      );
-    }
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
   } else {
     res.setHeader(
       'Set-Cookie',
@@ -555,7 +537,7 @@ function buildReferralSummary(db: DatabaseState, investor: StoredInvestor) {
 
 export async function initializeAppRuntime(): Promise<void> {
   await ensureDatabaseLoaded({
-    forceRefresh: isServerlessRuntime() && isPostgresEnabled(),
+    forceRefresh: isServerlessRuntime() && (isPostgresEnabled() || isSupabaseHttpsEnabled()),
   });
   activeSessionSecret = await getOrCreateRuntimeSessionSecret();
   syncEnvMasterAdmin();
@@ -1904,6 +1886,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       });
 
       res.json({
+        storageMode: getStorageMode(),
         summary: {
           totalUsers: visibleUsers.length,
           pendingDepositsCount: pendingDeposits.length,
@@ -1936,6 +1919,56 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         dispatches: db.dispatches,
         cryptoCoins: db.cryptoCoins,
         siteConfig: db.siteConfig,
+      });
+    }
+  );
+
+  // Master Admin ONLY: Export & Restore full database snapshot JSON
+  app.get(
+    '/api/admin/export-db',
+    requireAuth,
+    requireMasterAdmin,
+    (_req: AuthenticatedRequest, res: Response) => {
+      const db = loadDatabase();
+      res.json({
+        exportedAt: new Date().toISOString(),
+        storageMode: getStorageMode(),
+        snapshot: db,
+      });
+    }
+  );
+
+  app.post(
+    '/api/admin/import-db',
+    requireAuth,
+    requireMasterAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as Record<string, unknown>;
+      const rawSnapshot =
+        body && typeof body.snapshot === 'object' && body.snapshot !== null
+          ? (body.snapshot as Partial<DatabaseState>)
+          : (body as Partial<DatabaseState>);
+
+      if (!rawSnapshot || !Array.isArray(rawSnapshot.investors)) {
+        res.status(400).json({ error: 'Invalid backup snapshot format.' });
+        return;
+      }
+
+      const { db } = normalizeLoadedState(rawSnapshot);
+      saveDatabase(db);
+      broadcastAll({ type: 'site:updated', siteConfig: db.siteConfig });
+      broadcastAll({ type: 'coins:updated', cryptoCoins: db.cryptoCoins });
+      broadcastAll({ type: 'dispatches:updated', dispatches: db.dispatches });
+      broadcastAll({
+        type: 'fleet:updated',
+        robots: db.robots,
+        minDepositUsd: getMinActiveFleetPrice(db),
+      });
+      broadcastToStaff({ type: 'admin:queue_updated' });
+      res.json({
+        ok: true,
+        usersCount: db.investors.length,
+        storageMode: getStorageMode(),
       });
     }
   );
