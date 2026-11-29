@@ -794,7 +794,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         .catch((err) => {
           console.error('Database flush error:', err);
           if (!res.headersSent) {
-            res.status(500).json({ error: 'Failed to persist changes.' });
+            res.status(500);
+            origJson({ error: 'Failed to persist changes.' });
           }
         });
       return res;

@@ -21,6 +21,12 @@ import type {
   WalletTransaction,
 } from '../src/types.ts';
 import { build114UniqueFleetUnits } from './fleetCatalog.ts';
+import {
+  getOrCreateSupabaseSessionSecret,
+  isSupabaseConfigured,
+  loadDatabaseFromSupabase,
+  syncDatabaseToSupabase,
+} from './supabaseStore.ts';
 
 export interface StoredInvestor extends InvestorProfile {
   passwordHash: string;
@@ -114,10 +120,10 @@ export function isFirebaseConfigured(): boolean {
 }
 
 export function getStorageMode():
-  | 'firebase-firestore'
+  | 'supabase-postgres'
   | 'ephemeral-tmp'
   | 'local-file' {
-  if (isFirebaseConfigured()) return 'firebase-firestore';
+  if (isSupabaseConfigured()) return 'supabase-postgres';
   return USE_TMP_FS ? 'ephemeral-tmp' : 'local-file';
 }
 
@@ -645,6 +651,30 @@ export async function ensureDatabaseLoaded(options?: {
 }): Promise<DatabaseState> {
   await pendingSavePromise.catch(() => {});
   if (!cachedDb || options?.forceRefresh) {
+    if (isSupabaseConfigured()) {
+      try {
+        const remote = await loadDatabaseFromSupabase();
+        if (remote) {
+          const { db, needsSave } = normalizeLoadedState(remote);
+          cachedDb = db;
+          writeLocalDatabaseFile(JSON.stringify(db, null, 2));
+          if (needsSave) {
+            await syncDatabaseToSupabase(db).catch((err) => {
+              console.error('Supabase initial sync error:', err);
+            });
+          }
+          return cachedDb;
+        }
+        const initial = readLocalSeedOrFile();
+        cachedDb = initial;
+        await syncDatabaseToSupabase(initial).catch((err) => {
+          console.error('Supabase seed sync error:', err);
+        });
+        return cachedDb;
+      } catch (err) {
+        console.error('Supabase load error, falling back to local cache:', err);
+      }
+    }
     cachedDb = readLocalSeedOrFile();
   }
   return cachedDb;
@@ -662,6 +692,17 @@ export function getSessionSecretSync(): string {
 }
 
 export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
+  const envSecret = (process.env.SESSION_SECRET || '').trim();
+  if (envSecret) {
+    return envSecret;
+  }
+  if (isSupabaseConfigured()) {
+    const remoteSecret = await getOrCreateSupabaseSessionSecret();
+    if (remoteSecret) {
+      runtimeSessionSecretCache = remoteSecret;
+      return remoteSecret;
+    }
+  }
   return getSessionSecretSync();
 }
 
@@ -674,19 +715,33 @@ export function loadDatabase(): DatabaseState {
 }
 
 function writeLocalDatabaseFile(serialized: string): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpFile = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, serialized, 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch {
+    // Ignore local cache write errors in readonly/ephemeral runtimes when Supabase is active
   }
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, serialized, 'utf-8');
-  fs.renameSync(tmpFile, DB_FILE);
 }
 
 export function saveDatabase(db: DatabaseState): void {
   cachedDb = db;
   const serializedPretty = JSON.stringify(db, null, 2);
   writeLocalDatabaseFile(serializedPretty);
-  pendingSavePromise = Promise.resolve();
+  if (isSupabaseConfigured()) {
+    const snapshot = db;
+    pendingSavePromise = pendingSavePromise
+      .catch(() => {})
+      .then(() => syncDatabaseToSupabase(snapshot))
+      .catch((err) => {
+        console.error('Supabase write failed:', err);
+      });
+  } else {
+    pendingSavePromise = Promise.resolve();
+  }
 }
 
 export async function flushDatabaseWrites(): Promise<void> {

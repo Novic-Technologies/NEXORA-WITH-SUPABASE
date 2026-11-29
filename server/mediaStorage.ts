@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isSupabaseConfigured, uploadMediaToSupabase } from './supabaseStore.ts';
 
 const ALLOWED_REMOTE_HOSTS = [
   'firebasestorage.googleapis.com',
@@ -6,7 +7,7 @@ const ALLOWED_REMOTE_HOSTS = [
 ];
 
 export function isCloudMediaStorageEnabled(): boolean {
-  return false;
+  return isSupabaseConfigured();
 }
 
 export function isAllowedRemoteImageUrl(urlStr: string): boolean {
@@ -18,6 +19,8 @@ export function isAllowedRemoteImageUrl(urlStr: string): boolean {
     if (
       host === 'googleusercontent.com' ||
       host.endsWith('.googleusercontent.com') ||
+      (host.endsWith('.supabase.co') &&
+        parsed.pathname.includes('/storage/v1/object/public/')) ||
       ALLOWED_REMOTE_HOSTS.includes(host)
     ) {
       return true;
@@ -42,7 +45,7 @@ function parseDataUrlImage(dataUrl: string): { mime: string; ext: string; buffer
 
 export async function persistMediaReference(
   imageRef: string | undefined,
-  _folder = 'uploads'
+  folder = 'uploads'
 ): Promise<string | undefined> {
   if (!imageRef) return undefined;
   const trimmed = imageRef.trim();
@@ -55,7 +58,19 @@ export async function persistMediaReference(
   const parsed = parseDataUrlImage(trimmed);
   if (!parsed) return undefined;
 
-  // Validate buffer integrity and keep compact data URL for Firestore / JSON persistence
+  if (isSupabaseConfigured()) {
+    const uploadedUrl = await uploadMediaToSupabase(
+      parsed.buffer,
+      parsed.ext,
+      parsed.mime,
+      folder
+    );
+    if (uploadedUrl) {
+      return uploadedUrl;
+    }
+  }
+
+  // Fallback to validated compact data URL
   void crypto;
   return trimmed;
 }

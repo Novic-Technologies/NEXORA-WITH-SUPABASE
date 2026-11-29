@@ -369,7 +369,7 @@ export interface SupportTicket {
 }
 
 export interface AdminOverviewData {
-  storageMode?: 'firebase-firestore' | 'ephemeral-tmp' | 'local-file';
+  storageMode?: 'supabase-postgres' | 'firebase-firestore' | 'ephemeral-tmp' | 'local-file';
   summary: {
     totalUsers: number;
     pendingDepositsCount: number;
