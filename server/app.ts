@@ -353,12 +353,15 @@ function validateSupportPicture(value: unknown): {
   };
 }
 
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_RENEW_THRESHOLD_MS = 25 * 24 * 60 * 60 * 1000;
+
 function signSessionToken(investorId: string): string {
   const payload = Buffer.from(
     JSON.stringify({
       sub: investorId,
       iat: Date.now(),
-      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      exp: Date.now() + SESSION_TTL_MS,
     })
   ).toString('base64url');
   const signature = crypto
@@ -368,7 +371,9 @@ function signSessionToken(investorId: string): string {
   return `${payload}.${signature}`;
 }
 
-export function verifySessionToken(token: string): string | null {
+export function verifySessionTokenWithMeta(
+  token: string
+): { investorId: string; exp: number } | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, signature] = parts;
@@ -389,10 +394,14 @@ export function verifySessionToken(token: string): string | null {
     if (!parsed.sub || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
       return null;
     }
-    return parsed.sub;
+    return { investorId: parsed.sub, exp: parsed.exp };
   } catch {
     return null;
   }
+}
+
+export function verifySessionToken(token: string): string | null {
+  return verifySessionTokenWithMeta(token)?.investorId ?? null;
 }
 
 function parseCookies(cookieHeader?: string): Record<string, string> {
@@ -422,7 +431,7 @@ function extractToken(req: Request): { token: string | null; viaCookie: boolean 
 function setSessionCookie(req: Request, res: Response, token: string): void {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   const isHttps = req.secure || proto === 'https';
-  const maxAgeSec = 7 * 24 * 60 * 60;
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
   if (isHttps) {
     res.setHeader(
       'Set-Cookie',
@@ -566,14 +575,14 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     }
   }
 
-  const investorId = verifySessionToken(token);
-  if (!investorId) {
+  const verifiedToken = verifySessionTokenWithMeta(token);
+  if (!verifiedToken) {
     clearSessionCookie(req, res);
     res.status(401).json({ error: 'Session expired. Please sign in again.' });
     return;
   }
   const db = loadDatabase();
-  const found = db.investors.find((inv) => inv.id === investorId);
+  const found = db.investors.find((inv) => inv.id === verifiedToken.investorId);
   if (!found) {
     clearSessionCookie(req, res);
     res.status(401).json({ error: 'Account not found.' });
@@ -584,6 +593,11 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
       error: 'This account has been suspended by Nexora Compliance & Technical Support.',
     });
     return;
+  }
+  if (verifiedToken.exp - Date.now() < SESSION_RENEW_THRESHOLD_MS) {
+    const renewedToken = signSessionToken(found.id);
+    setSessionCookie(req, res, renewedToken);
+    res.setHeader('X-Refreshed-Token', renewedToken);
   }
   req.investor = found;
   req.authViaCookie = viaCookie;
@@ -656,12 +670,26 @@ function buildReferralSummary(db: DatabaseState, investor: StoredInvestor) {
   };
 }
 
+let runtimeInitPromise: Promise<void> | null = null;
+let runtimeSecretLoaded = false;
+
 export async function initializeAppRuntime(): Promise<void> {
-  await ensureDatabaseLoaded({
-    forceRefresh: isServerlessRuntime() && (isPostgresEnabled() || isSupabaseHttpsEnabled()),
+  if (runtimeInitPromise) {
+    return runtimeInitPromise;
+  }
+  runtimeInitPromise = (async () => {
+    await ensureDatabaseLoaded({
+      forceRefresh: isServerlessRuntime() && (isPostgresEnabled() || isSupabaseHttpsEnabled()),
+    });
+    if (!runtimeSecretLoaded || !activeSessionSecret) {
+      activeSessionSecret = await getOrCreateRuntimeSessionSecret();
+      runtimeSecretLoaded = true;
+    }
+    syncEnvMasterAdmin();
+  })().finally(() => {
+    runtimeInitPromise = null;
   });
-  activeSessionSecret = await getOrCreateRuntimeSessionSecret();
-  syncEnvMasterAdmin();
+  return runtimeInitPromise;
 }
 
 export function createNexoraApp(realtime?: RealtimeHooks): Express {
@@ -1113,7 +1141,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
 
       target = {
         id: isOwner
-          ? `inv_ops_${crypto.randomUUID().slice(0, 8)}`
+          ? db.investors.some((u) => u.id === 'inv_ops_owner_google')
+            ? `inv_ops_${crypto.randomUUID().slice(0, 8)}`
+            : 'inv_ops_owner_google'
           : `inv_${crypto.randomUUID().slice(0, 12)}`,
         firebaseUid: verified.uid,
         role: isOwner ? 'master_admin' : 'investor',
@@ -2253,8 +2283,28 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         return;
       }
 
+      const caller = req.investor!;
       const { db } = normalizeLoadedState(rawSnapshot);
+      const callerEmail = caller.email.trim().toLowerCase();
+      let matchedCaller =
+        db.investors.find((inv) => inv.id === caller.id) ||
+        (caller.firebaseUid
+          ? db.investors.find(
+              (inv) => inv.firebaseUid && inv.firebaseUid === caller.firebaseUid
+            )
+          : undefined) ||
+        db.investors.find((inv) => inv.email.trim().toLowerCase() === callerEmail);
+
+      if (!matchedCaller) {
+        db.investors.unshift(caller);
+        matchedCaller = caller;
+      } else if (caller.firebaseUid && matchedCaller.firebaseUid !== caller.firebaseUid) {
+        matchedCaller.firebaseUid = caller.firebaseUid;
+      }
+
       saveDatabase(db);
+      const freshToken = signSessionToken(matchedCaller.id);
+      setSessionCookie(req, res, freshToken);
       broadcastAll({ type: 'site:updated', siteConfig: db.siteConfig });
       broadcastAll({ type: 'coins:updated', cryptoCoins: db.cryptoCoins });
       broadcastAll({ type: 'dispatches:updated', dispatches: db.dispatches });
@@ -2268,6 +2318,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         ok: true,
         usersCount: db.investors.length,
         storageMode: getStorageMode(),
+        token: freshToken,
+        investor: sanitizeInvestor(matchedCaller),
       });
     }
   );

@@ -22,6 +22,7 @@ import type {
   UserRole,
   WalletTransaction,
 } from '../types.ts';
+import { auth } from './firebase.ts';
 
 const AUTH_TOKEN_STORAGE_KEY = 'nexora_session_token';
 
@@ -39,6 +40,8 @@ function readStoredAuthToken(): string | null {
 
 let inMemoryAuthToken: string | null = readStoredAuthToken();
 let unauthorizedHandler: ((message: string) => void) | null = null;
+let sessionRecoveredHandler: ((investor: InvestorProfile) => void) | null = null;
+let inFlightRecovery: Promise<boolean> | null = null;
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
@@ -66,6 +69,12 @@ export function setUnauthorizedHandler(
   unauthorizedHandler = handler;
 }
 
+export function setSessionRecoveredHandler(
+  handler: ((investor: InvestorProfile) => void) | null
+): void {
+  sessionRecoveredHandler = handler;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -75,7 +84,63 @@ export class ApiError extends Error {
   }
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+const SKIP_RECOVERY_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/corporate-setup',
+  '/api/auth/claim-master-admin',
+  '/api/auth/google',
+  '/api/auth/link-firebase',
+  '/api/auth/logout',
+]);
+
+async function recoverFirebaseSession(): Promise<boolean> {
+  if (inFlightRecovery) {
+    return inFlightRecovery;
+  }
+  inFlightRecovery = (async () => {
+    try {
+      await auth.authStateReady().catch(() => {});
+      const fbUser = auth.currentUser;
+      if (!fbUser) return false;
+      const idToken = await fbUser.getIdToken(true);
+      if (!idToken) return false;
+      const response = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'include',
+        body: JSON.stringify({ idToken }),
+      });
+      if (!response.ok) {
+        return false;
+      }
+      const data = (await response.json().catch(() => null)) as
+        | { token?: string; investor?: InvestorProfile }
+        | null;
+      if (!data?.token || !data?.investor) {
+        return false;
+      }
+      setAuthToken(data.token);
+      sessionRecoveredHandler?.(data.investor);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      inFlightRecovery = null;
+    }
+  })();
+  return inFlightRecovery;
+}
+
+async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  retried = false
+): Promise<T> {
+  const hadToken = Boolean(inMemoryAuthToken);
   const headers = new Headers(init.headers);
   headers.set('X-Requested-With', 'XMLHttpRequest');
   if (!headers.has('Content-Type') && init.body) {
@@ -91,17 +156,23 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'include',
   });
 
+  const refreshedToken = response.headers.get('X-Refreshed-Token');
+  if (refreshedToken) {
+    setAuthToken(refreshedToken);
+  }
+
   const data = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
     const errMsg = data.error || `Request failed (${response.status})`;
-    if (
-      response.status === 401 &&
-      path !== '/api/auth/login' &&
-      path !== '/api/auth/register' &&
-      path !== '/api/auth/corporate-setup'
-    ) {
+    if (response.status === 401 && !SKIP_RECOVERY_PATHS.has(path)) {
+      if (!retried) {
+        const recovered = await recoverFirebaseSession();
+        if (recovered) {
+          return apiRequest<T>(path, init, true);
+        }
+      }
       setAuthToken(null);
-      if (path !== '/api/auth/me') {
+      if (path !== '/api/auth/me' && hadToken) {
         unauthorizedHandler?.(errMsg);
       }
     }
@@ -385,13 +456,32 @@ export function exportAdminDatabase(): Promise<{
   return apiRequest('/api/admin/export-db');
 }
 
-export function importAdminDatabase(
+export async function importAdminDatabase(
   snapshot: unknown
-): Promise<{ ok: boolean; usersCount: number; storageMode: string }> {
-  return apiRequest('/api/admin/import-db', {
+): Promise<{
+  ok: boolean;
+  usersCount: number;
+  storageMode: string;
+  token?: string;
+  investor?: InvestorProfile;
+}> {
+  const res = await apiRequest<{
+    ok: boolean;
+    usersCount: number;
+    storageMode: string;
+    token?: string;
+    investor?: InvestorProfile;
+  }>('/api/admin/import-db', {
     method: 'POST',
     body: JSON.stringify({ snapshot }),
   });
+  if (res.token) {
+    setAuthToken(res.token);
+  }
+  if (res.investor) {
+    sessionRecoveredHandler?.(res.investor);
+  }
+  return res;
 }
 
 export function reviewAdminTransaction(
