@@ -821,7 +821,7 @@ export const en: TranslationDict = {
     errReplyRequired: 'Enter a reply message or attach a PNG/JPG/WebP picture.',
     storageLocalWarningTitle: 'Container Storage Active ({mode})',
     storageLocalWarningDesc:
-      'Accounts survive page reloads on this running server, but cloud container restarts or redeploys reset to the seed database unless DATABASE_URL or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY is configured. Use Backup below to export or restore accounts anytime.',
+      'Accounts survive page reloads on this running server, and Firebase Cloud Sync preserves your data across container restarts. Use Cloud Sync or JSON Backup below to export or restore accounts anytime.',
     storageHostedTitle: 'Permanent Cloud Database Active ({mode})',
     storageHostedDesc:
       'All Corporate Ops and user-created accounts are stored permanently outside this container.',

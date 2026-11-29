@@ -797,7 +797,7 @@ export const ja: TranslationDict = {
     errReplyRequired: '返信メッセージを入力するか、PNG/JPG/WebP画像を添付してください。',
     storageLocalWarningTitle: 'コンテナ内ローカルストレージ稼働中 ({mode})',
     storageLocalWarningDesc:
-      'このサーバー稼働中はページ再読み込みでもアカウントは維持されますが、DATABASE_URL または SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY が未設定の場合、コンテナ再起動時に初期状態へ戻ります。下のバックアップで保存・復元できます。',
+      'このサーバー稼働中はページ再読み込みでもアカウントは維持され、Firebase クラウド同期によりコンテナ再起動後もデータが保護されます。下のクラウド同期またはJSONバックアップでいつでも保存・復元できます。',
     storageHostedTitle: '永続クラウドデータベース接続中 ({mode})',
     storageHostedDesc:
       '部門およびユーザー作成のアカウントはすべてコンテナ外のクラウドへ永続保存されます。',

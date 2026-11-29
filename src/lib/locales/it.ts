@@ -815,7 +815,7 @@ export const it: TranslationDict = {
     errReplyRequired: 'Inserisci una risposta o allega un’immagine PNG/JPG/WebP.',
     storageLocalWarningTitle: 'Archiviazione locale container attiva ({mode})',
     storageLocalWarningDesc:
-      'Gli account restano attivi ricaricando la pagina su questo server, ma i riavvii del container ripristinano il database iniziale se non sono configurati DATABASE_URL o SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Usa Backup sotto per esportare o ripristinare.',
+      'Gli account restano attivi ricaricando la pagina su questo server e Firebase Cloud Sync conserva i dati tra i riavvii del container. Usa Cloud Sync o il Backup JSON sotto per esportare o ripristinare.',
     storageHostedTitle: 'Database cloud permanente attivo ({mode})',
     storageHostedDesc:
       'Tutti gli account creati da Operazioni e dagli utenti sono salvati in modo permanente fuori dal container.',

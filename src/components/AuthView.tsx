@@ -16,6 +16,7 @@ import { signInWithPopup } from 'firebase/auth';
 import {
   loginInvestor,
   loginWithGoogleToken,
+  markGoogleAuthInFlight,
   registerInvestor,
   requestPasswordReset,
   setupCorporatePortal,
@@ -114,6 +115,7 @@ export function AuthView({
     setError(null);
     setResetSentMsg(null);
     setSubmitting(true);
+    markGoogleAuthInFlight(true);
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
       const idToken = await cred.user.getIdToken();
@@ -121,7 +123,7 @@ export function AuthView({
         idToken,
         referralCode: referralCode.trim() ? referralCode.trim().toUpperCase() : undefined,
       });
-      onAuthenticated(res.investor);
+      await onAuthenticated(res.investor);
     } catch (err: unknown) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
@@ -133,6 +135,7 @@ export function AuthView({
         err instanceof Error ? translateServerMessage(err.message) : t.auth.errGoogleAuth
       );
     } finally {
+      markGoogleAuthInFlight(false);
       setSubmitting(false);
     }
   };

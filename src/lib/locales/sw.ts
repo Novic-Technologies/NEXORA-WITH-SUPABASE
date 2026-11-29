@@ -814,7 +814,7 @@ export const sw: TranslationDict = {
     errReplyRequired: 'Andika ujumbe wa jibu au ambatisha picha ya PNG/JPG/WebP.',
     storageLocalWarningTitle: 'Hifadhi ya Ndani ya Kontena Iko Hai ({mode})',
     storageLocalWarningDesc:
-      'Akaunti zinadumu ukurasa ukipakiwa tena kwenye seva hii, lakini kontena likianza upya hifadhidata hurudi mwanzo isipokuwa DATABASE_URL au SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY imewekwa. Tumia Nakala Hifadhi hapa chini kuhifadhi au kurejesha.',
+      'Akaunti zinadumu ukurasa ukipakiwa tena kwenye seva hii, na Firebase Cloud Sync huhifadhi data yako hata kontena likianza upya. Tumia Usawazishaji wa Wingu au Nakala Hifadhi ya JSON hapa chini kuhifadhi au kurejesha.',
     storageHostedTitle: 'Hifadhidata ya Kudumu ya Wingu Imeunganishwa ({mode})',
     storageHostedDesc:
       'Akaunti zote zilizoundwa na Idara na watumiaji zinahifadhiwa kwa kudumu nje ya kontena hili.',

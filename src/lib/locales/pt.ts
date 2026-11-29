@@ -816,7 +816,7 @@ export const pt: TranslationDict = {
     errReplyRequired: 'Escreva uma resposta ou anexe uma imagem PNG/JPG/WebP.',
     storageLocalWarningTitle: 'Armazenamento Local do Contêiner Ativo ({mode})',
     storageLocalWarningDesc:
-      'As contas sobrevivem ao recarregamento neste servidor ativo, mas reinicializações do contêiner restauram a base inicial a menos que DATABASE_URL ou SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY esteja configurado. Use Backup abaixo para exportar ou restaurar.',
+      'As contas sobrevivem ao recarregamento neste servidor ativo e o Firebase Cloud Sync preserva seus dados entre reinicializações do contêiner. Use Cloud Sync ou Backup JSON abaixo para exportar ou restaurar.',
     storageHostedTitle: 'Banco de Dados em Nuvem Permanente Ativo ({mode})',
     storageHostedDesc:
       'Todas as contas criadas pelas Operações Corporativas e usuários são armazenadas permanentemente fora deste contêiner.',

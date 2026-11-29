@@ -46,12 +46,15 @@ import {
   fetchSupportTickets,
   fetchTransactions,
   getAuthToken,
+  isGoogleAuthInFlight,
   linkFirebaseAccount,
   loginWithGoogleToken,
   logoutInvestor,
   markAllNotificationsRead,
   markNotificationRead,
+  setAuthSessionContext,
   setAuthToken,
+  setSessionRecoveredHandler,
   setUnauthorizedHandler,
   type OverviewResponse,
 } from './lib/api.ts';
@@ -240,9 +243,9 @@ export default function App() {
       setSupportTickets(supportRes.tickets);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setAuthToken(null);
-        setInvestor(null);
-        setGlobalError(null);
+        if (!getAuthToken() && !investorRef.current) {
+          setGlobalError(null);
+        }
         return;
       }
       if (!silent) {
@@ -546,8 +549,15 @@ export default function App() {
   useEffect(() => {
     unmountedRef.current = false;
 
+    setSessionRecoveredHandler((recoveredInv) => {
+      if (unmountedRef.current) return;
+      investorRef.current = recoveredInv;
+      setInvestor(recoveredInv);
+    });
+
     setUnauthorizedHandler((msg) => {
       if (unmountedRef.current || !investorRef.current) return;
+      investorRef.current = null;
       setAuthToken(null);
       setInvestor(null);
       setRentals([]);
@@ -602,6 +612,7 @@ export default function App() {
     fetchCurrentInvestor()
       .then((res) => {
         if (unmountedRef.current) return;
+        investorRef.current = res.investor;
         setInvestor(res.investor);
         setAuthChecking(false);
         void loadWorkspaceData();
@@ -617,17 +628,20 @@ export default function App() {
       })
       .catch(() => {
         if (unmountedRef.current) return;
-        setInvestor(null);
+        if (!investorRef.current) {
+          setInvestor(null);
+          setScreen((curr) =>
+            curr === 'home' || curr === 'rent' || curr === 'news' || curr === 'auth'
+              ? curr
+              : 'home'
+          );
+        }
         setAuthChecking(false);
-        setScreen((curr) =>
-          curr === 'home' || curr === 'rent' || curr === 'news' || curr === 'auth'
-            ? curr
-            : 'home'
-        );
       });
 
     return () => {
       unmountedRef.current = true;
+      setSessionRecoveredHandler(null);
       setUnauthorizedHandler(null);
       document.removeEventListener('visibilitychange', handleVisibility);
       stopPolling();
@@ -674,7 +688,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authChecking || investor || !firebaseUser || !firebaseUser.emailVerified) {
+    if (
+      authChecking ||
+      investor ||
+      !firebaseUser ||
+      !firebaseUser.emailVerified ||
+      isGoogleAuthInFlight()
+    ) {
       return;
     }
     const email = (firebaseUser.email || '').trim().toLowerCase();
@@ -687,6 +707,7 @@ export default function App() {
       .then((idToken) => loginWithGoogleToken({ idToken }))
       .then((res) => {
         if (cancelled || unmountedRef.current) return;
+        investorRef.current = res.investor;
         setInvestor(res.investor);
         void loadWorkspaceData(true);
         if (res.investor.role === 'master_admin') {
@@ -796,17 +817,30 @@ export default function App() {
   };
 
   const handleAuthenticated = async (loggedInInvestor: InvestorProfile) => {
+    investorRef.current = loggedInInvestor;
     setInvestor(loggedInInvestor);
+    setAuthSessionContext(loggedInInvestor);
     connectWebSocket();
+
+    if (
+      loggedInInvestor.role === 'master_admin' &&
+      firebaseUserRef.current &&
+      (await isFirebaseAdminUser(firebaseUserRef.current))
+    ) {
+      initialCloudRestoreDoneRef.current = true;
+      await runCloudSync(true);
+    }
+
     await loadWorkspaceData();
     fetchOverview()
       .then((data) => setOverview(data))
       .catch(() => {});
 
+    const activeUser = investorRef.current || loggedInInvestor;
     const isStaff =
-      loggedInInvestor.role === 'master_admin' ||
-      loggedInInvestor.role === 'admin' ||
-      loggedInInvestor.role === 'moderator';
+      activeUser.role === 'master_admin' ||
+      activeUser.role === 'admin' ||
+      activeUser.role === 'moderator';
 
     if (isStaff) {
       await fetchAdminOverview()

@@ -788,7 +788,7 @@ export const zh: TranslationDict = {
     errReplyRequired: '请输入回复内容或附上 PNG/JPG/WebP 图片。',
     storageLocalWarningTitle: '当前使用容器本地存储 ({mode})',
     storageLocalWarningDesc:
-      '刷新页面不会丢失当前服务器上的账号，但容器重启或重新部署会重置为初始数据（除非配置了 DATABASE_URL 或 SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY）。可使用下方备份功能随时导出或恢复数据。',
+      '刷新页面不会丢失当前服务器上的账号，Firebase 云端同步会在容器重启后保留您的数据。可使用下方的云端同步或 JSON 备份功能随时导出或恢复数据。',
     storageHostedTitle: '已连接永久云端数据库 ({mode})',
     storageHostedDesc: '所有管理部门与用户创建的账号均已永久保存在容器外部的云端数据库中。',
     exportBackupBtn: '导出 JSON 备份',

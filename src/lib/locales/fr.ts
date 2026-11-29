@@ -814,7 +814,7 @@ export const fr: TranslationDict = {
     errReplyRequired: 'Saisissez un message ou joignez une image PNG/JPG/WebP.',
     storageLocalWarningTitle: 'Stockage local du conteneur actif ({mode})',
     storageLocalWarningDesc:
-      'Les comptes survivent aux rechargements sur ce serveur actif, mais un redémarrage du conteneur réinitialise la base sauf si DATABASE_URL ou SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY est configuré. Utilisez Sauvegarde ci-dessous pour exporter ou restaurer.',
+      'Les comptes survivent aux rechargements sur ce serveur actif et la synchronisation cloud Firebase conserve vos données lors des redémarrages. Utilisez la synchronisation cloud ou la sauvegarde JSON ci-dessous pour exporter ou restaurer.',
     storageHostedTitle: 'Base de données cloud permanente active ({mode})',
     storageHostedDesc:
       'Tous les comptes créés par les opérations et les utilisateurs sont stockés de façon permanente hors de ce conteneur.',

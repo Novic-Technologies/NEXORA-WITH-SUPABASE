@@ -816,7 +816,7 @@ export const de: TranslationDict = {
     errReplyRequired: 'Antworttext eingeben oder ein PNG/JPG/WebP-Bild anhängen.',
     storageLocalWarningTitle: 'Lokaler Container-Speicher aktiv ({mode})',
     storageLocalWarningDesc:
-      'Konten überleben Seiten-Neuladen auf diesem laufenden Server, aber ein Container-Neustart setzt auf die Ausgangsdatenbank zurück, sofern DATABASE_URL oder SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY nicht gesetzt ist. Nutzen Sie Backup unten zum Export/Import.',
+      'Konten überleben Seiten-Neuladen auf diesem laufenden Server, und die Firebase-Cloud-Synchronisierung sichert Ihre Daten über Container-Neustarts hinweg. Nutzen Sie Cloud-Sync oder das JSON-Backup unten zum Export/Import.',
     storageHostedTitle: 'Permanente Cloud-Datenbank aktiv ({mode})',
     storageHostedDesc:
       'Alle von Corporate Ops und Nutzern erstellten Konten werden dauerhaft außerhalb dieses Containers gespeichert.',

@@ -201,10 +201,10 @@ function mapRobotToDoc(r: RobotMachine): Record<string, unknown> {
 function mapDispatchToDoc(d: FleetDispatch): Record<string, unknown> {
   return stripUndefined({
     id: safeId(d.id),
-    category: clampStr(d.category, 64),
-    publishedAt: clampStr(d.publishedAt, 64),
-    title: clampStr(d.title, 240),
-    summary: clampStr(d.summary, 2000),
+    category: clampStr(d.category || 'Deployment', 64),
+    publishedAt: clampStr(d.publishedAt || 'Nov 2026', 64),
+    title: clampStr(d.title || 'Fleet Update', 240),
+    summary: clampStr(d.summary || 'Nexora AI fleet operational dispatch.', 2000),
     imageUrl: optClampStr(d.imageUrl, MAX_STR),
   });
 }
@@ -275,11 +275,12 @@ function mapRentalToDoc(
   r: MachineRental,
   uidByInvestorId: Map<string, string>
 ): Record<string, unknown> {
+  const safeRentedAt = r.rentedAt || new Date().toISOString();
   return stripUndefined({
     id: safeId(r.id),
     investorId: safeId(r.investorId),
     firebaseUid: clampStr(r.firebaseUid || uidByInvestorId.get(r.investorId) || '', 128),
-    robotId: clampStr(r.robotId, 128),
+    robotId: clampStr(r.robotId || 'nx-unit', 128),
     robotName: clampStr(r.robotName, 160),
     robotModelCode: clampStr(r.robotModelCode, 64),
     robotImageUrl: clampStr(r.robotImageUrl || '', MAX_STR),
@@ -291,10 +292,10 @@ function mapRentalToDoc(
     cycleDays: Math.max(1, Number(r.cycleDays ?? 1)),
     yieldMultiplier: Math.max(1, Number(r.yieldMultiplier ?? 1)),
     accruedYieldCarry: Math.max(0, Number(r.accruedYieldCarry ?? 0)),
-    accrualAnchorAt: clampStr(r.accrualAnchorAt || r.rentedAt, 64),
+    accrualAnchorAt: clampStr(r.accrualAnchorAt || safeRentedAt, 64),
     status: r.status,
-    rentedAt: clampStr(r.rentedAt, 64),
-    lastCollectedAt: clampStr(r.lastClaimedAt || r.rentedAt, 64),
+    rentedAt: clampStr(safeRentedAt, 64),
+    lastCollectedAt: clampStr(r.lastClaimedAt || safeRentedAt, 64),
     collectedYield: Math.max(0, Number(r.collectedYield ?? 0)),
     simulatedDaysElapsed: Math.max(0, Number(r.simulatedDaysElapsed ?? 0)),
   });
@@ -333,6 +334,7 @@ function mapTicketToDoc(
   t: SupportTicket,
   uidByInvestorId: Map<string, string>
 ): Record<string, unknown> {
+  const safeOpenedAt = t.createdAt || new Date().toISOString();
   return stripUndefined({
     id: safeId(t.id),
     investorId: safeId(t.investorId),
@@ -344,8 +346,8 @@ function mapTicketToDoc(
     category: clampStr(t.category || 'General Inquiry', 80),
     status: t.status,
     assignedDepartment: clampStr(t.assignedDepartment || 'Support Department', 80),
-    openedAt: clampStr(t.createdAt, 64),
-    lastActivityAt: clampStr(t.updatedAt || t.createdAt, 64),
+    openedAt: clampStr(safeOpenedAt, 64),
+    lastActivityAt: clampStr(t.updatedAt || safeOpenedAt, 64),
   });
 }
 
@@ -363,7 +365,7 @@ function mapSupportMessageToDoc(
     isStaff: Boolean(m.isStaff),
     body: clampStr(m.body || '', 2500),
     imageUrl: optClampStr(m.imageUrl, MAX_STR),
-    sentAt: clampStr(m.createdAt, 64),
+    sentAt: clampStr(m.createdAt || new Date().toISOString(), 64),
   });
 }
 
@@ -579,7 +581,8 @@ export async function syncDatabaseSnapshotToFirestore(
     Boolean(existingByCollection.support_tickets)
   );
 
-  // Sync support ticket messages subcollections
+  // Commit parent ticket documents before subcollection messages so exists()/get() rules succeed
+  const messageOps: BatchOp[] = [];
   for (const ticket of snapshot.supportTickets) {
     const ticketId = safeId(ticket.id);
     const ownerUid = clampStr(
@@ -594,7 +597,7 @@ export async function syncDatabaseSnapshotToFirestore(
       const hash = stableHash(payload);
       const exists = knownExistsCache.has(cacheKey);
       if (syncedHashCache.get(cacheKey) === hash && exists) continue;
-      ops.push({
+      messageOps.push({
         ref: doc(db, 'support_tickets', ticketId, 'messages', msgId),
         kind: 'set',
         data: exists
@@ -649,16 +652,23 @@ export async function syncDatabaseSnapshotToFirestore(
     ticketsCount: snapshot.supportTickets.length,
     lastSyncedByEmail: clampStr(adminEmail, 160),
   };
-  ops.push({
+  const metaOp: BatchOp = {
     ref: doc(db, 'vault_meta', 'primary'),
     kind: 'set',
     data: metaExists
       ? { ...metaPayload, updatedAt: serverTimestamp() }
       : { ...metaPayload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
     merge: metaExists,
-  });
+  };
 
-  await commitOpsInBatches(ops);
+  if (ops.length > 0) {
+    await commitOpsInBatches(ops);
+  }
+  if (messageOps.length > 0) {
+    await commitOpsInBatches(messageOps);
+  }
+  await commitOpsInBatches([metaOp]);
+
   knownExistsCache.add('vault_meta/primary');
   currentMetaRevision = nextRevision;
 
@@ -668,7 +678,7 @@ export async function syncDatabaseSnapshotToFirestore(
     // Ignore storage quota errors
   }
 
-  return { syncedOps: ops.length, revision: nextRevision };
+  return { syncedOps: ops.length + messageOps.length + 1, revision: nextRevision };
 }
 
 async function readFullSnapshotFromFirestore(

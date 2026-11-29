@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Pool } from 'pg';
 import { BINANCE_COINS } from '../src/lib/cryptoCoins.ts';
 import type {
   AccountStatus,
@@ -63,7 +62,6 @@ const USE_TMP_FS =
 
 const DATA_DIR = USE_TMP_FS ? '/tmp/nexora-data' : BUNDLED_DATA_DIR;
 const DB_FILE = path.join(DATA_DIR, 'nexora_db.json');
-const SESSION_SECRET_FILE = path.join(DATA_DIR, '.nexora_session_secret');
 
 const PERMANENT_OPS_EMAIL = 'novictechnologies@gmail.com';
 const PERMANENT_OPS_ID = 'inv_ops_c6785fba';
@@ -72,48 +70,8 @@ const PERMANENT_OPS_PASSWORD_HASH =
 const PERMANENT_OPS_PASSWORD_SALT = 'f190ed39ab26b66c63c9d93138949edb';
 
 let cachedDb: DatabaseState | null = null;
-let pgPool: Pool | null = null;
-let pgSchemaReady = false;
-let pgUnavailableUntil = 0;
 let pendingSavePromise: Promise<void> = Promise.resolve();
 let runtimeSessionSecretCache: string | null = null;
-
-const SUPABASE_STATE_BUCKET =
-  (process.env.SUPABASE_STATE_BUCKET || 'nexora-state').trim() || 'nexora-state';
-const SUPABASE_STATE_KEY = 'nexora_db.json';
-const SUPABASE_SECRET_KEY = 'nexora_runtime_secret.txt';
-let supaStateBucketEnsured = false;
-
-function getSupabaseStateConfig(): { url: string; serviceKey: string; bucket: string } | null {
-  const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!url || !serviceKey) return null;
-  return { url, serviceKey, bucket: SUPABASE_STATE_BUCKET };
-}
-
-function getRawPostgresConnectionString(): string | null {
-  const raw =
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_PRISMA_URL ||
-    process.env.SUPABASE_DB_URL ||
-    '';
-  const trimmed = raw.trim();
-  return trimmed || null;
-}
-
-function getPostgresConnectionString(): string | null {
-  if (Date.now() < pgUnavailableUntil) return null;
-  return getRawPostgresConnectionString();
-}
-
-export function isPostgresEnabled(): boolean {
-  return Boolean(getPostgresConnectionString());
-}
-
-export function isSupabaseHttpsEnabled(): boolean {
-  return Boolean(getSupabaseStateConfig());
-}
 
 export interface FirebaseAppletConfig {
   projectId?: string;
@@ -147,135 +105,11 @@ export function isFirebaseConfigured(): boolean {
 }
 
 export function getStorageMode():
-  | 'postgres'
-  | 'supabase-https'
   | 'firebase-firestore'
   | 'ephemeral-tmp'
   | 'local-file' {
-  if (isPostgresEnabled()) return 'postgres';
-  if (isSupabaseHttpsEnabled()) return 'supabase-https';
   if (isFirebaseConfigured()) return 'firebase-firestore';
   return USE_TMP_FS ? 'ephemeral-tmp' : 'local-file';
-}
-
-async function ensureSupabaseStateBucket(
-  url: string,
-  serviceKey: string,
-  bucket: string
-): Promise<void> {
-  if (supaStateBucketEnsured) return;
-  const checkRes = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
-    method: 'GET',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-    },
-  });
-  if (checkRes.ok) {
-    supaStateBucketEnsured = true;
-    return;
-  }
-  const createRes = await fetch(`${url}/storage/v1/bucket`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      id: bucket,
-      name: bucket,
-      public: false,
-    }),
-  });
-  if (createRes.ok || createRes.status === 409) {
-    supaStateBucketEnsured = true;
-  }
-}
-
-async function readSupabaseStateObject(objectKey: string): Promise<string | null> {
-  const cfg = getSupabaseStateConfig();
-  if (!cfg) return null;
-  await ensureSupabaseStateBucket(cfg.url, cfg.serviceKey, cfg.bucket);
-  const res = await fetch(
-    `${cfg.url}/storage/v1/object/authenticated/${encodeURIComponent(cfg.bucket)}/${objectKey}`,
-    {
-      method: 'GET',
-      headers: {
-        apikey: cfg.serviceKey,
-        Authorization: `Bearer ${cfg.serviceKey}`,
-      },
-    }
-  );
-  if (res.status === 404 || res.status === 400) {
-    return null;
-  }
-  if (!res.ok) {
-    throw new Error(`Supabase state read failed (${res.status})`);
-  }
-  return await res.text();
-}
-
-async function writeSupabaseStateObject(
-  objectKey: string,
-  content: string,
-  contentType: string
-): Promise<void> {
-  const cfg = getSupabaseStateConfig();
-  if (!cfg) return;
-  await ensureSupabaseStateBucket(cfg.url, cfg.serviceKey, cfg.bucket);
-  const res = await fetch(
-    `${cfg.url}/storage/v1/object/${encodeURIComponent(cfg.bucket)}/${objectKey}`,
-    {
-      method: 'POST',
-      headers: {
-        apikey: cfg.serviceKey,
-        Authorization: `Bearer ${cfg.serviceKey}`,
-        'Content-Type': contentType,
-        'x-upsert': 'true',
-      },
-      body: content,
-    }
-  );
-  if (!res.ok) {
-    throw new Error(`Supabase state write failed (${res.status})`);
-  }
-}
-
-function getPool(): Pool | null {
-  const conn = getPostgresConnectionString();
-  if (!conn) return null;
-  if (!pgPool) {
-    const needsSsl =
-      !/localhost|127\.0\.0\.1/i.test(conn) && !/sslmode=disable/i.test(conn);
-    pgPool = new Pool({
-      connectionString: conn,
-      max: process.env.VERCEL ? 3 : 10,
-      idleTimeoutMillis: 15000,
-      connectionTimeoutMillis: 8000,
-      ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
-    });
-  }
-  return pgPool;
-}
-
-async function ensurePgSchema(pool: Pool): Promise<void> {
-  if (pgSchemaReady) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS nexora_state (
-      id TEXT PRIMARY KEY,
-      state JSONB NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS nexora_runtime_config (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-  pgSchemaReady = true;
 }
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
@@ -784,203 +618,26 @@ function readLocalSeedOrFile(): DatabaseState {
 export async function ensureDatabaseLoaded(options?: {
   forceRefresh?: boolean;
 }): Promise<DatabaseState> {
-  const pool = getPool();
-  if (!pool) {
-    if (cachedDb && !options?.forceRefresh) {
-      return cachedDb;
-    }
-
-    if (isSupabaseHttpsEnabled()) {
-      try {
-        await pendingSavePromise.catch(() => {});
-        const raw = await readSupabaseStateObject(SUPABASE_STATE_KEY);
-        if (!raw) {
-          const seed = readLocalSeedOrFile();
-          await writeSupabaseStateObject(
-            SUPABASE_STATE_KEY,
-            JSON.stringify(seed),
-            'application/json'
-          );
-          cachedDb = seed;
-          return seed;
-        }
-        const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-        const { db, needsSave } = normalizeLoadedState(parsed);
-        cachedDb = db;
-        if (needsSave) {
-          saveDatabase(db);
-          await flushDatabaseWrites();
-        }
-        return db;
-      } catch (err) {
-        console.warn('[Nexora] Supabase HTTPS state read failed — using local JSON store:', err);
-      }
-    }
-
-    if (!cachedDb) {
-      cachedDb = readLocalSeedOrFile();
-    }
-    return cachedDb;
+  await pendingSavePromise.catch(() => {});
+  if (!cachedDb || options?.forceRefresh) {
+    cachedDb = readLocalSeedOrFile();
   }
-
-  if (cachedDb && !options?.forceRefresh) {
-    return cachedDb;
-  }
-
-  try {
-    await pendingSavePromise.catch(() => {});
-    await ensurePgSchema(pool);
-
-    const res = await pool.query<{ state: Partial<DatabaseState> }>(
-      'SELECT state FROM nexora_state WHERE id = $1 LIMIT 1',
-      ['primary']
-    );
-
-    if (res.rows.length === 0) {
-      const seed = fs.existsSync(BUNDLED_DB_FILE)
-        ? (() => {
-            try {
-              const raw = fs.readFileSync(BUNDLED_DB_FILE, 'utf-8');
-              return normalizeLoadedState(JSON.parse(raw) as Partial<DatabaseState>).db;
-            } catch {
-              return createSeedDatabase();
-            }
-          })()
-        : createSeedDatabase();
-      await pool.query(
-        'INSERT INTO nexora_state (id, state, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (id) DO NOTHING',
-        ['primary', JSON.stringify(seed)]
-      );
-      cachedDb = seed;
-      return seed;
-    }
-
-    const { db, needsSave } = normalizeLoadedState(res.rows[0].state || {});
-    cachedDb = db;
-    if (needsSave) {
-      saveDatabase(db);
-      await flushDatabaseWrites();
-    }
-    return db;
-  } catch (err) {
-    console.warn('[AI Studio] PostgreSQL unreachable — falling back to secondary store:', err);
-    pgUnavailableUntil = Date.now() + 30_000;
-    pgPool = null;
-    if (isSupabaseHttpsEnabled()) {
-      try {
-        const raw = await readSupabaseStateObject(SUPABASE_STATE_KEY);
-        if (raw) {
-          const { db } = normalizeLoadedState(JSON.parse(raw) as Partial<DatabaseState>);
-          cachedDb = db;
-          return db;
-        }
-      } catch {
-        // Fall through to local seed
-      }
-    }
-    if (!cachedDb) {
-      cachedDb = readLocalSeedOrFile();
-    }
-    return cachedDb;
-  }
+  return cachedDb;
 }
 
-function deriveServerlessEnvSecret(): string | null {
-  const material = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.CORPORATE_OPS_PASSWORD ||
-    process.env.MASTER_ADMIN_PASSWORD ||
-    getRawPostgresConnectionString() ||
-    ''
-  ).trim();
-  if (!material) return null;
-  return crypto
-    .createHmac('sha256', material)
-    .update('nexora-runtime-session-v1')
-    .digest('hex');
-}
-
-function readOrWriteLocalSessionSecret(): string {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (fs.existsSync(SESSION_SECRET_FILE)) {
-      const existing = fs.readFileSync(SESSION_SECRET_FILE, 'utf-8').trim();
-      if (existing.length >= 32) {
-        return existing;
-      }
-    }
-    const generated = crypto.randomBytes(32).toString('hex');
-    const tmpFile = `${SESSION_SECRET_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, `${generated}\n`, { encoding: 'utf-8', mode: 0o600 });
-    fs.renameSync(tmpFile, SESSION_SECRET_FILE);
-    return generated;
-  } catch {
-    return crypto.randomBytes(32).toString('hex');
-  }
-}
-
-export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
+export function getSessionSecretSync(): string {
   const envSecret = (process.env.SESSION_SECRET || '').trim();
   if (envSecret) {
     return envSecret;
   }
-  if (runtimeSessionSecretCache) {
-    return runtimeSessionSecretCache;
+  if (!runtimeSessionSecretCache) {
+    runtimeSessionSecretCache = crypto.randomBytes(32).toString('hex');
   }
-  const pool = getPool();
-  if (pool) {
-    try {
-      await ensurePgSchema(pool);
-      const existing = await pool.query<{ value: string }>(
-        'SELECT value FROM nexora_runtime_config WHERE key = $1 LIMIT 1',
-        ['session_secret']
-      );
-      if (existing.rows[0]?.value) {
-        runtimeSessionSecretCache = existing.rows[0].value;
-        return runtimeSessionSecretCache;
-      }
-      const generated = deriveServerlessEnvSecret() || readOrWriteLocalSessionSecret();
-      await pool.query(
-        'INSERT INTO nexora_runtime_config (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO NOTHING',
-        ['session_secret', generated]
-      );
-      const reread = await pool.query<{ value: string }>(
-        'SELECT value FROM nexora_runtime_config WHERE key = $1 LIMIT 1',
-        ['session_secret']
-      );
-      runtimeSessionSecretCache = reread.rows[0]?.value || generated;
-      return runtimeSessionSecretCache;
-    } catch (err) {
-      console.warn('Could not persist runtime session key in Postgres, using fallback key:', err);
-      const derived = deriveServerlessEnvSecret();
-      if (derived) {
-        runtimeSessionSecretCache = derived;
-        return derived;
-      }
-      runtimeSessionSecretCache = readOrWriteLocalSessionSecret();
-      return runtimeSessionSecretCache;
-    }
-  }
-  if (isSupabaseHttpsEnabled()) {
-    try {
-      const existing = (await readSupabaseStateObject(SUPABASE_SECRET_KEY))?.trim();
-      if (existing && existing.length >= 32) {
-        runtimeSessionSecretCache = existing;
-        return existing;
-      }
-      const generated = deriveServerlessEnvSecret() || readOrWriteLocalSessionSecret();
-      await writeSupabaseStateObject(SUPABASE_SECRET_KEY, generated, 'text/plain');
-      runtimeSessionSecretCache = generated;
-      return generated;
-    } catch {
-      // Fall back cleanly below
-    }
-  }
-  runtimeSessionSecretCache =
-    deriveServerlessEnvSecret() || readOrWriteLocalSessionSecret();
   return runtimeSessionSecretCache;
+}
+
+export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
+  return getSessionSecretSync();
 }
 
 export function loadDatabase(): DatabaseState {
@@ -1003,51 +660,8 @@ function writeLocalDatabaseFile(serialized: string): void {
 export function saveDatabase(db: DatabaseState): void {
   cachedDb = db;
   const serializedPretty = JSON.stringify(db, null, 2);
-  const pool = getPool();
-  if (pool) {
-    const serialized = JSON.stringify(db);
-    pendingSavePromise = pendingSavePromise
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await ensurePgSchema(pool);
-          await pool.query(
-            `INSERT INTO nexora_state (id, state, updated_at)
-             VALUES ($1, $2::jsonb, NOW())
-             ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
-            ['primary', serialized]
-          );
-        } catch (err) {
-          console.warn('[AI Studio] PostgreSQL write failed — falling back to local JSON store:', err);
-          pgUnavailableUntil = Date.now() + 30_000;
-          pgPool = null;
-          if (isSupabaseHttpsEnabled()) {
-            await writeSupabaseStateObject(SUPABASE_STATE_KEY, serialized, 'application/json').catch(() => {});
-          }
-          writeLocalDatabaseFile(serializedPretty);
-        }
-      });
-    return;
-  }
-
   writeLocalDatabaseFile(serializedPretty);
-
-  if (isSupabaseHttpsEnabled()) {
-    const serializedCompact = JSON.stringify(db);
-    pendingSavePromise = pendingSavePromise
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await writeSupabaseStateObject(
-            SUPABASE_STATE_KEY,
-            serializedCompact,
-            'application/json'
-          );
-        } catch (err) {
-          console.warn('[Nexora] Supabase HTTPS write failed:', err);
-        }
-      });
-  }
+  pendingSavePromise = Promise.resolve();
 }
 
 export async function flushDatabaseWrites(): Promise<void> {
