@@ -116,6 +116,9 @@ export const en: TranslationDict = {
     redirectReferrals: 'team rewards',
     redirectNotifications: 'your notifications',
     redirectPortfolio: 'your portfolio',
+    continueWithGoogle: 'Continue with Google',
+    orEmailPassword: 'or continue with email & password',
+    errGoogleAuth: 'Unable to sign in with Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Robotics Fleet',
@@ -831,6 +834,17 @@ export const en: TranslationDict = {
     errBackupFailed: 'Unable to process database backup.',
     loadMoreFleet: 'Load {count} more',
     showAllFleet: 'Show all ({count})',
+    cloudSyncTitle: 'Permanent Cloud Database',
+    cloudSyncConnectedDesc:
+      'Linked to {email} · Cloud revision #{revision} · Every account, deposit, rental, and update is stored permanently outside this container.',
+    cloudSyncConnectDesc:
+      'Connect your Google owner account ({email}) to keep every Corporate Ops & user record permanently synced outside this container.',
+    cloudSyncBtn: 'Connect Google Cloud Sync',
+    cloudSyncNowBtn: 'Sync Cloud Now',
+    cloudSyncing: 'Syncing Cloud...',
+    fbCloudSynced: 'Synced {ops} update(s) to permanent Cloud Database ({count} accounts).',
+    fbCloudUpToDate: 'Permanent Cloud Database is up to date ({count} accounts).',
+    fbCloudRestored: 'Restored {count} accounts from permanent Cloud Database.',
   },
   news: {
     headerTitle: 'Fleet Updates',

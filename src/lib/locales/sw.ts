@@ -116,6 +116,9 @@ export const sw: TranslationDict = {
     redirectReferrals: 'zawadi za timu',
     redirectNotifications: 'arifa zako',
     redirectPortfolio: 'kwingineko yako',
+    continueWithGoogle: 'Endelea na Google',
+    orEmailPassword: 'au endelea kwa barua pepe na nenosiri',
+    errGoogleAuth: 'Imeshindikana kuingia kwa Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Kikosi cha Roboti',
@@ -824,6 +827,17 @@ export const sw: TranslationDict = {
     errBackupFailed: 'Imeshindikana kuchakata nakala ya hifadhidata.',
     loadMoreFleet: 'Pakia {count} zaidi',
     showAllFleet: 'Onyesha zote ({count})',
+    cloudSyncTitle: 'Hifadhidata ya Kudumu ya Wingu',
+    cloudSyncConnectedDesc:
+      'Imeunganishwa na {email} · Toleo la wingu #{revision} · Kila akaunti, amana, ukodishaji na sasisho huhifadhiwa kudumu nje ya kontena hili.',
+    cloudSyncConnectDesc:
+      'Unganisha akaunti yako ya mmiliki ya Google ({email}) ili kuhifadhi akaunti zote za Idara na watumiaji kwa kudumu nje ya kontena hili.',
+    cloudSyncBtn: 'Unganisha Usawazishaji wa Google',
+    cloudSyncNowBtn: 'Sawazisha Wingu Sasa',
+    cloudSyncing: 'Inasawazisha Wingu...',
+    fbCloudSynced: 'Imesawazisha masasisho {ops} kwenye Wingu la Kudumu (akaunti {count}).',
+    fbCloudUpToDate: 'Hifadhidata ya Wingu iko tayari na ya sasa (akaunti {count}).',
+    fbCloudRestored: 'Imerejesha akaunti {count} kutoka Hifadhidata ya Kudumu ya Wingu.',
   },
   news: {
     headerTitle: 'Taarifa za Kikosi',

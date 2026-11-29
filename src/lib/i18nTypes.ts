@@ -247,6 +247,9 @@ export interface TranslationDict {
     redirectReferrals: string;
     redirectNotifications: string;
     redirectPortfolio: string;
+    continueWithGoogle: string;
+    orEmailPassword: string;
+    errGoogleAuth: string;
   };
   overview: {
     defaultBrandSubtitle: string;
@@ -858,6 +861,15 @@ export interface TranslationDict {
     errBackupFailed: string;
     loadMoreFleet: string;
     showAllFleet: string;
+    cloudSyncTitle: string;
+    cloudSyncConnectedDesc: string;
+    cloudSyncConnectDesc: string;
+    cloudSyncBtn: string;
+    cloudSyncNowBtn: string;
+    cloudSyncing: string;
+    fbCloudSynced: string;
+    fbCloudUpToDate: string;
+    fbCloudRestored: string;
   };
   news: {
     headerTitle: string;

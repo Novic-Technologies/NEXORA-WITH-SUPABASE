@@ -115,9 +115,46 @@ export function isSupabaseHttpsEnabled(): boolean {
   return Boolean(getSupabaseStateConfig());
 }
 
-export function getStorageMode(): 'postgres' | 'supabase-https' | 'ephemeral-tmp' | 'local-file' {
+export interface FirebaseAppletConfig {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+export function getFirebaseAppletConfig(): FirebaseAppletConfig | null {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (!fs.existsSync(cfgPath)) return null;
+    return JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as FirebaseAppletConfig;
+  } catch {
+    return null;
+  }
+}
+
+export function isFirebaseConfigured(): boolean {
+  const firebaseConfig = getFirebaseAppletConfig();
+  const projectId =
+    typeof firebaseConfig?.projectId === 'string' ? firebaseConfig.projectId.trim() : '';
+  const dbId =
+    typeof firebaseConfig?.firestoreDatabaseId === 'string'
+      ? firebaseConfig.firestoreDatabaseId.trim()
+      : '';
+  return Boolean(
+    projectId &&
+      dbId &&
+      projectId !== 'remixed-project-id' &&
+      dbId !== 'remixed-firestore-database-id'
+  );
+}
+
+export function getStorageMode():
+  | 'postgres'
+  | 'supabase-https'
+  | 'firebase-firestore'
+  | 'ephemeral-tmp'
+  | 'local-file' {
   if (isPostgresEnabled()) return 'postgres';
   if (isSupabaseHttpsEnabled()) return 'supabase-https';
+  if (isFirebaseConfigured()) return 'firebase-firestore';
   return USE_TMP_FS ? 'ephemeral-tmp' : 'local-file';
 }
 
@@ -1050,6 +1087,7 @@ export function sanitizeInvestor(investor: StoredInvestor): InvestorProfile {
   const hideReferrerIdentity = investor.referredByName === 'Nexora Partner Program';
   return {
     id: investor.id,
+    firebaseUid: investor.firebaseUid,
     role: investor.role,
     department: investor.department,
     accountStatus: investor.accountStatus,

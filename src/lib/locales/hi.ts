@@ -116,6 +116,9 @@ export const hi: TranslationDict = {
     redirectReferrals: 'टीम पुरस्कार',
     redirectNotifications: 'आपकी सूचनाएं',
     redirectPortfolio: 'आपका पोर्टफोलियो',
+    continueWithGoogle: 'Google के साथ जारी रखें',
+    orEmailPassword: 'या ईमेल और पासवर्ड से जारी रखें',
+    errGoogleAuth: 'Google से साइन इन करने में असमर्थ।',
   },
   overview: {
     defaultBrandSubtitle: 'रोबोटिक्स फ्लीट',
@@ -815,6 +818,17 @@ export const hi: TranslationDict = {
     errBackupFailed: 'डेटाबेस बैकअप प्रोसेस करने में असमर्थ।',
     loadMoreFleet: '{count} और लोड करें',
     showAllFleet: 'सभी दिखाएं ({count})',
+    cloudSyncTitle: 'स्थायी क्लाउड डेटाबेस',
+    cloudSyncConnectedDesc:
+      '{email} से जुड़ा · क्लाउड संशोधन #{revision} · हर खाता, जमा, रेंटल और अपडेट इस कंटेनर के बाहर स्थायी रूप से सुरक्षित है।',
+    cloudSyncConnectDesc:
+      'सभी कॉर्पोरेट ऑप्स और उपयोगकर्ता खातों को कंटेनर के बाहर स्थायी रूप से सिंक करने के लिए अपना Google स्वामी खाता ({email}) जोड़ें।',
+    cloudSyncBtn: 'Google क्लाउड सिंक जोड़ें',
+    cloudSyncNowBtn: 'अभी क्लाउड सिंक करें',
+    cloudSyncing: 'क्लाउड सिंक हो रहा है...',
+    fbCloudSynced: 'स्थायी क्लाउड डेटाबेस में {ops} अपडेट सिंक किए गए ({count} खाते)।',
+    fbCloudUpToDate: 'स्थायी क्लाउड डेटाबेस अप-टू-डेट है ({count} खाते)।',
+    fbCloudRestored: 'स्थायी क्लाउड डेटाबेस से {count} खाते पुनर्स्थापित किए गए।',
   },
   news: {
     headerTitle: 'फ्लीट अपडेट्स',

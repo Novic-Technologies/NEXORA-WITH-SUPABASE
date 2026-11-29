@@ -113,6 +113,9 @@ export const ja: TranslationDict = {
     redirectReferrals: 'チーム報酬',
     redirectNotifications: '通知一覧',
     redirectPortfolio: 'ポートフォリオ',
+    continueWithGoogle: 'Googleで続行',
+    orEmailPassword: 'またはメールとパスワードで続行',
+    errGoogleAuth: 'Googleでサインインできませんでした。',
   },
   overview: {
     defaultBrandSubtitle: 'ロボティクス・フリート',
@@ -807,6 +810,17 @@ export const ja: TranslationDict = {
     errBackupFailed: 'データベースバックアップを処理できませんでした。',
     loadMoreFleet: 'さらに {count} 台読み込む',
     showAllFleet: 'すべて表示 ({count})',
+    cloudSyncTitle: '永続クラウドデータベース',
+    cloudSyncConnectedDesc:
+      '{email} と連携済み · クラウド版 #{revision} · すべてのアカウント、入金、レンタル、更新はコンテナ外のクラウドへ永続保存されます。',
+    cloudSyncConnectDesc:
+      'Googleオーナーアカウント（{email}）を接続して、すべての部門・ユーザーアカウントをコンテナ外へ永続同期します。',
+    cloudSyncBtn: 'Googleクラウド同期を接続',
+    cloudSyncNowBtn: '今すぐクラウド同期',
+    cloudSyncing: 'クラウド同期中...',
+    fbCloudSynced: '永続クラウドDBに {ops} 件の更新を同期しました（{count} アカウント）。',
+    fbCloudUpToDate: '永続クラウドデータベースは最新です（{count} アカウント）。',
+    fbCloudRestored: '永続クラウドデータベースから {count} 件のアカウントを復元しました。',
   },
   news: {
     headerTitle: 'フリート最新情報',

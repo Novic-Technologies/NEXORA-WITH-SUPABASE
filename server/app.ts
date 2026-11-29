@@ -37,6 +37,7 @@ import {
   ensureDatabaseLoaded,
   flushDatabaseWrites,
   generateReferralCode,
+  getFirebaseAppletConfig,
   getMinActiveFleetPrice,
   getOrCreateRuntimeSessionSecret,
   getStorageMode,
@@ -134,6 +135,8 @@ const VALID_SUPPORT_STATUSES: SupportTicketStatus[] = [
   'closed',
 ];
 
+const OWNER_GOOGLE_EMAIL = 'rastun98@gmail.com';
+
 const MASTER_CONTROLLER_EMAIL = (
   process.env.CORPORATE_OPS_EMAIL ||
   process.env.MASTER_ADMIN_EMAIL ||
@@ -145,7 +148,10 @@ const MASTER_CONTROLLER_EMAIL = (
 function isSystemOwnerEmail(email?: string, db?: DatabaseState): boolean {
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
-  if (MASTER_CONTROLLER_EMAIL && normalized === MASTER_CONTROLLER_EMAIL) {
+  if (
+    (MASTER_CONTROLLER_EMAIL && normalized === MASTER_CONTROLLER_EMAIL) ||
+    normalized === OWNER_GOOGLE_EMAIL
+  ) {
     return true;
   }
   if (db) {
@@ -154,6 +160,121 @@ function isSystemOwnerEmail(email?: string, db?: DatabaseState): boolean {
     );
   }
   return false;
+}
+
+interface VerifiedFirebaseToken {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  name?: string;
+  picture?: string;
+}
+
+let firebaseCertsCache: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function fetchFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+  if (!forceRefresh && firebaseCertsCache && Date.now() < firebaseCertsCache.expiresAt) {
+    return firebaseCertsCache.certs;
+  }
+  const res = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!res.ok) {
+    throw new Error('Unable to fetch Firebase verification certificates.');
+  }
+  const certs = (await res.json()) as Record<string, string>;
+  const cacheHeader = res.headers.get('cache-control') || '';
+  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheHeader);
+  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3_600_000;
+  firebaseCertsCache = {
+    certs,
+    expiresAt: Date.now() + ttlMs,
+  };
+  return certs;
+}
+
+async function verifyFirebaseGoogleIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
+  const firebaseConfig = getFirebaseAppletConfig();
+  const projectId =
+    typeof firebaseConfig?.projectId === 'string' ? firebaseConfig.projectId.trim() : '';
+  if (!projectId) {
+    throw new Error('Firebase project configuration is missing.');
+  }
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Invalid Firebase authentication token.');
+  }
+  const [headerB64, payloadB64, signatureB64] = parts;
+  let header: { alg?: string; kid?: string };
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf-8')) as {
+      alg?: string;
+      kid?: string;
+    };
+  } catch {
+    throw new Error('Invalid Firebase authentication token.');
+  }
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported token signing algorithm.');
+  }
+
+  let certs = await fetchFirebasePublicCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    certs = await fetchFirebasePublicCerts(true);
+    certPem = certs[header.kid];
+  }
+  if (!certPem) {
+    throw new Error('Unrecognized Firebase signing key.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const sigValid = verifier.verify(certPem, Buffer.from(signatureB64, 'base64url'));
+  if (!sigValid) {
+    throw new Error('Invalid Firebase token signature.');
+  }
+
+  let payload: {
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    picture?: string;
+  };
+  try {
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8'));
+  } catch {
+    throw new Error('Invalid Firebase authentication token.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    payload.aud !== projectId ||
+    payload.iss !== `https://securetoken.google.com/${projectId}` ||
+    !payload.sub ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= nowSec - 30 ||
+    typeof payload.iat !== 'number' ||
+    payload.iat > nowSec + 300 ||
+    !payload.email ||
+    payload.email_verified !== true
+  ) {
+    throw new Error('Firebase token claims validation failed.');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    emailVerified: true,
+    name: typeof payload.name === 'string' ? payload.name.trim() : undefined,
+    picture: typeof payload.picture === 'string' ? payload.picture.trim() : undefined,
+  };
 }
 
 function isSystemOwner(investor?: Pick<StoredInvestor, 'role' | 'email'> | null): boolean {
@@ -916,6 +1037,184 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       investor: sanitizeInvestor(investor),
     });
   });
+
+  // Google Sign-In via verified Firebase Auth ID token
+  app.post('/api/auth/google', async (req: Request, res: Response) => {
+    const body = req.body as Record<string, unknown>;
+    const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+    const referralCodeInput =
+      typeof body.referralCode === 'string' ? body.referralCode.trim().toUpperCase() : '';
+
+    if (!idToken) {
+      res.status(400).json({ error: 'Missing Google sign-in token.' });
+      return;
+    }
+
+    let verified: VerifiedFirebaseToken;
+    try {
+      verified = await verifyFirebaseGoogleIdToken(idToken);
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Google authentication failed.',
+      });
+      return;
+    }
+
+    const db = loadDatabase();
+    let target = db.investors.find(
+      (inv) =>
+        inv.firebaseUid === verified.uid ||
+        inv.email.trim().toLowerCase() === verified.email
+    );
+
+    const isOwner = verified.email === OWNER_GOOGLE_EMAIL || isSystemOwnerEmail(verified.email, db);
+
+    if (target) {
+      if (target.accountStatus === 'suspended') {
+        res.status(403).json({
+          error: 'This account is suspended. Contact Nexora Compliance or Technical Support.',
+        });
+        return;
+      }
+      let changed = false;
+      if (target.firebaseUid !== verified.uid) {
+        target.firebaseUid = verified.uid;
+        changed = true;
+      }
+      if (isOwner && target.role !== 'master_admin') {
+        target.role = 'master_admin';
+        target.department = 'Executive Operations';
+        target.kycStatus = 'verified';
+        changed = true;
+      }
+      if (!target.avatarUrl && verified.picture) {
+        target.avatarUrl = verified.picture;
+        changed = true;
+      }
+      if (changed) {
+        saveDatabase(db);
+      }
+    } else {
+      let referrer: StoredInvestor | undefined;
+      if (!isOwner && referralCodeInput) {
+        referrer = db.investors.find(
+          (inv) => inv.referralCode.toUpperCase() === referralCodeInput
+        );
+      }
+
+      const usedCodes = new Set(db.investors.map((i) => i.referralCode));
+      const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
+      const displayName =
+        verified.name && verified.name.length >= 2
+          ? verified.name
+          : isOwner
+            ? 'Corporate Operations Director'
+            : verified.email.split('@')[0];
+
+      target = {
+        id: isOwner
+          ? `inv_ops_${crypto.randomUUID().slice(0, 8)}`
+          : `inv_${crypto.randomUUID().slice(0, 12)}`,
+        firebaseUid: verified.uid,
+        role: isOwner ? 'master_admin' : 'investor',
+        department: isOwner ? 'Executive Operations' : undefined,
+        accountStatus: 'active',
+        fullName: displayName,
+        email: verified.email,
+        phone: '',
+        companyName: isOwner ? 'Nexora AI Corporate Operations' : 'Personal Portfolio',
+        country: 'Global',
+        avatarUrl: verified.picture,
+        investorType: isOwner ? 'Institutional Fund' : 'Individual Investor',
+        kycStatus: isOwner ? 'verified' : 'unverified',
+        walletBalance: 0,
+        heldBalance: 0,
+        totalDeposited: 0,
+        totalWithdrawn: 0,
+        totalYieldCollected: 0,
+        referralCode: generateReferralCode(displayName, usedCodes),
+        referredByUserId: referrer?.id,
+        referredByCode: referrer?.referralCode,
+        referredByName: referrer
+          ? isSystemOwner(referrer)
+            ? 'Nexora Partner Program'
+            : referrer.fullName
+          : undefined,
+        referralBonusEarned: 0,
+        hasApprovedDeposit: false,
+        createdAt: new Date().toISOString(),
+        passwordHash: hash,
+        passwordSalt: salt,
+      };
+
+      db.investors.push(target);
+      createNotificationRecord(db, {
+        userId: target.id,
+        title: isOwner
+          ? 'Corporate Operations Google Sync Active'
+          : `Welcome to ${db.siteConfig.brandName}`,
+        message: isOwner
+          ? 'Your Google owner account is linked to Nexora Cloud Database persistence.'
+          : 'Complete your profile & KYC verification to lease AI robotic fleet units.',
+        category: isOwner ? 'admin' : 'system',
+        actionScreen: isOwner ? 'admin' : 'verification',
+      });
+      saveDatabase(db);
+      if (!isOwner) {
+        sendToVisibleStaff(db, target, { type: 'admin:queue_updated' });
+      }
+    }
+
+    const token = signSessionToken(target.id);
+    setSessionCookie(req, res, token);
+    res.json({
+      token,
+      investor: sanitizeInvestor(target),
+    });
+  });
+
+  app.post(
+    '/api/auth/link-firebase',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body as Record<string, unknown>;
+      const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+      if (!idToken) {
+        res.status(400).json({ error: 'Missing Firebase token.' });
+        return;
+      }
+      let verified: VerifiedFirebaseToken;
+      try {
+        verified = await verifyFirebaseGoogleIdToken(idToken);
+      } catch (err) {
+        res.status(401).json({
+          error: err instanceof Error ? err.message : 'Firebase token verification failed.',
+        });
+        return;
+      }
+
+      const db = loadDatabase();
+      const target = db.investors.find((inv) => inv.id === req.investor!.id);
+      if (!target) {
+        res.status(404).json({ error: 'Account not found.' });
+        return;
+      }
+
+      const canLink =
+        target.email.trim().toLowerCase() === verified.email ||
+        (target.role === 'master_admin' && verified.email === OWNER_GOOGLE_EMAIL);
+      if (!canLink) {
+        res.status(403).json({
+          error: 'Google account email does not match this account.',
+        });
+        return;
+      }
+
+      target.firebaseUid = verified.uid;
+      saveDatabase(db);
+      res.json({ investor: sanitizeInvestor(target) });
+    }
+  );
 
   // Public password recovery request -> queued for Nexora Technical Department
   app.post('/api/auth/password-reset-request', (req: Request, res: Response) => {

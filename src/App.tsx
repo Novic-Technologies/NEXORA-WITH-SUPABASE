@@ -13,6 +13,12 @@ import {
   User,
   X,
 } from 'lucide-react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
 import { AccountView } from './components/AccountView.tsx';
 import { ActivityView } from './components/ActivityView.tsx';
 import { AdminView } from './components/AdminView.tsx';
@@ -40,6 +46,8 @@ import {
   fetchSupportTickets,
   fetchTransactions,
   getAuthToken,
+  linkFirebaseAccount,
+  loginWithGoogleToken,
   logoutInvestor,
   markAllNotificationsRead,
   markNotificationRead,
@@ -47,6 +55,8 @@ import {
   setUnauthorizedHandler,
   type OverviewResponse,
 } from './lib/api.ts';
+import { auth, googleAuthProvider, OWNER_ADMIN_EMAIL } from './lib/firebase.ts';
+import { isFirebaseAdminUser, reconcileAndSyncAdminDatabase } from './lib/firebaseSync.ts';
 import { useI18n } from './lib/i18n.tsx';
 import { useTheme } from './lib/useTheme.ts';
 import type {
@@ -108,7 +118,7 @@ function readSavedScreen(): AppScreen {
 
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
-  const { t, localizeSiteConfig, translateServerMessage } = useI18n();
+  const { t, fmt, localizeSiteConfig, translateServerMessage } = useI18n();
 
   const [initialRefCode] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -144,6 +154,17 @@ export default function App() {
   const [adminLoading, setAdminLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [liveToast, setLiveToast] = useState<string | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudSyncRevision, setCloudSyncRevision] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      return Number(window.localStorage.getItem('nexora_fs_revision') || '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
 
   const wsRef = useRef<WebSocket | null>(null);
   const wsReconnectTimerRef = useRef<number | null>(null);
@@ -154,10 +175,20 @@ export default function App() {
   const unmountedRef = useRef(false);
   const investorRef = useRef<InvestorProfile | null>(null);
   investorRef.current = investor;
+  const firebaseUserRef = useRef<FirebaseUser | null>(null);
+  firebaseUserRef.current = firebaseUser;
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const initialCloudRestoreDoneRef = useRef(false);
+  const skipNextAdminAutoSyncRef = useRef(false);
   const sessionExpiredRef = useRef(t.nav.sessionExpired);
   sessionExpiredRef.current = t.nav.sessionExpired;
   const translateServerMessageRef = useRef(translateServerMessage);
   translateServerMessageRef.current = translateServerMessage;
+  const fmtRef = useRef(fmt);
+  fmtRef.current = fmt;
+  const cloudRestoredMsgRef = useRef(t.admin.fbCloudRestored);
+  cloudRestoredMsgRef.current = t.admin.fbCloudRestored;
 
   const showToast = useCallback((msg: string) => {
     setLiveToast(msg);
@@ -257,6 +288,74 @@ export default function App() {
     },
     [loadWorkspaceData, refreshAdminData]
   );
+
+  const runCloudSync = useCallback(
+    async (allowRestore: boolean) => {
+      const fbUser = firebaseUserRef.current;
+      const currentInv = investorRef.current;
+      if (!fbUser || currentInv?.role !== 'master_admin') {
+        return null;
+      }
+      if (syncInFlightRef.current) {
+        syncQueuedRef.current = true;
+        return null;
+      }
+      syncInFlightRef.current = true;
+      setCloudSyncing(true);
+      try {
+        const res = await reconcileAndSyncAdminDatabase(fbUser, {
+          allowCloudRestore: allowRestore,
+        });
+        if (res.revision > 0) {
+          setCloudSyncRevision(res.revision);
+        }
+        if (res.restoredFromCloud) {
+          skipNextAdminAutoSyncRef.current = true;
+          await refreshSystemData(true);
+          showToast(
+            fmtRef.current(cloudRestoredMsgRef.current, { count: res.usersCount })
+          );
+        }
+        return res;
+      } catch (err) {
+        console.error('Firestore cloud sync failed:', err);
+        return null;
+      } finally {
+        syncInFlightRef.current = false;
+        setCloudSyncing(false);
+        if (syncQueuedRef.current) {
+          syncQueuedRef.current = false;
+          window.setTimeout(() => {
+            void runCloudSync(false);
+          }, 150);
+        }
+      }
+    },
+    [refreshSystemData, showToast]
+  );
+
+  const connectGoogleCloudSync = useCallback(async () => {
+    const cred = await signInWithPopup(auth, googleAuthProvider);
+    const idToken = await cred.user.getIdToken();
+    const linked = await linkFirebaseAccount(idToken);
+    setInvestor(linked.investor);
+    setFirebaseUser(cred.user);
+    const isAdmin = await isFirebaseAdminUser(cred.user);
+    setFirebaseAdminEmail(isAdmin ? cred.user.email || OWNER_ADMIN_EMAIL : null);
+    if (isAdmin) {
+      initialCloudRestoreDoneRef.current = true;
+      await runCloudSync(true);
+    }
+    await refreshSystemData(true);
+  }, [refreshSystemData, runCloudSync]);
+
+  const syncCloudNow = useCallback(async () => {
+    const res = await runCloudSync(true);
+    if (!res) {
+      throw new Error('Connect Google Cloud Sync first to synchronize.');
+    }
+    return res;
+  }, [runCloudSync]);
 
   const startPolling = useCallback(() => {
     pollingModeRef.current = true;
@@ -559,6 +658,70 @@ export default function App() {
   }, [showQuickSheet]);
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (!fbUser) {
+        setFirebaseAdminEmail(null);
+        initialCloudRestoreDoneRef.current = false;
+        return;
+      }
+      void isFirebaseAdminUser(fbUser).then((isAdmin) => {
+        if (unmountedRef.current) return;
+        setFirebaseAdminEmail(isAdmin ? fbUser.email || OWNER_ADMIN_EMAIL : null);
+      });
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (authChecking || investor || !firebaseUser || !firebaseUser.emailVerified) {
+      return;
+    }
+    const email = (firebaseUser.email || '').trim().toLowerCase();
+    if (email !== OWNER_ADMIN_EMAIL) {
+      return;
+    }
+    let cancelled = false;
+    void firebaseUser
+      .getIdToken()
+      .then((idToken) => loginWithGoogleToken({ idToken }))
+      .then((res) => {
+        if (cancelled || unmountedRef.current) return;
+        setInvestor(res.investor);
+        void loadWorkspaceData(true);
+        if (res.investor.role === 'master_admin') {
+          void fetchAdminOverview()
+            .then((d) => setAdminData(d))
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authChecking, investor, firebaseUser, loadWorkspaceData]);
+
+  useEffect(() => {
+    if (investor?.role !== 'master_admin' || !firebaseUser || !firebaseAdminEmail) {
+      return;
+    }
+    if (!initialCloudRestoreDoneRef.current) {
+      initialCloudRestoreDoneRef.current = true;
+      void runCloudSync(true);
+      return;
+    }
+    if (!adminData) return;
+    if (skipNextAdminAutoSyncRef.current) {
+      skipNextAdminAutoSyncRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runCloudSync(false);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [investor?.role, firebaseUser, firebaseAdminEmail, adminData, runCloudSync]);
+
+  useEffect(() => {
     const brand = overview?.siteConfig?.brandName || 'Nexora AI';
     const localizedSite = localizeSiteConfig(
       overview?.siteConfig,
@@ -658,7 +821,9 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    await logoutInvestor();
+    await Promise.allSettled([logoutInvestor(), signOut(auth)]);
+    setFirebaseAdminEmail(null);
+    initialCloudRestoreDoneRef.current = false;
     setInvestor(null);
     setRentals([]);
     setTransactions([]);
@@ -917,6 +1082,11 @@ export default function App() {
               loading={adminLoading}
               onRefresh={refreshAdminData}
               onSystemRefresh={refreshSystemData}
+              firebaseAdminEmail={firebaseAdminEmail}
+              cloudSyncRevision={cloudSyncRevision}
+              cloudSyncing={cloudSyncing}
+              onConnectCloudSync={connectGoogleCloudSync}
+              onSyncCloudNow={syncCloudNow}
             />
           ) : screen === 'activity' && investor ? (
             <ActivityView

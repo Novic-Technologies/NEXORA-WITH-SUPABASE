@@ -115,6 +115,9 @@ export const ar: TranslationDict = {
     redirectReferrals: 'مكافآت الفريق',
     redirectNotifications: 'إشعاراتك',
     redirectPortfolio: 'محفظتك',
+    continueWithGoogle: 'المتابعة باستخدام Google',
+    orEmailPassword: 'أو المتابعة بالبريد الإلكتروني وكلمة المرور',
+    errGoogleAuth: 'تعذّر تسجيل الدخول عبر Google.',
   },
   overview: {
     defaultBrandSubtitle: 'أسطول الروبوتات',
@@ -812,6 +815,17 @@ export const ar: TranslationDict = {
     errBackupFailed: 'تعذّر معالجة النسخة الاحتياطية لقاعدة البيانات.',
     loadMoreFleet: 'تحميل {count} إضافية',
     showAllFleet: 'عرض الكل ({count})',
+    cloudSyncTitle: 'قاعدة البيانات السحابية الدائمة',
+    cloudSyncConnectedDesc:
+      'مرتبط بـ {email} · المراجعة السحابية #{revision} · يتم حفظ كل حساب وإيداع وتأجير وتحديث بشكل دائم خارج هذه الحاوية.',
+    cloudSyncConnectDesc:
+      'اربط حساب Google للمالك ({email}) للحفاظ على مزامنة جميع حسابات العمليات والمستخدمين بشكل دائم خارج الحاوية.',
+    cloudSyncBtn: 'ربط مزامنة Google السحابية',
+    cloudSyncNowBtn: 'مزامنة السحابة الآن',
+    cloudSyncing: 'جارٍ مزامنة السحابة...',
+    fbCloudSynced: 'تمت مزامنة {ops} تحديث(ات) إلى قاعدة البيانات السحابية ({count} حساب).',
+    fbCloudUpToDate: 'قاعدة البيانات السحابية محدثة ({count} حساب).',
+    fbCloudRestored: 'تمت استعادة {count} حساب من قاعدة البيانات السحابية الدائمة.',
   },
   news: {
     headerTitle: 'تحديثات الأسطول',

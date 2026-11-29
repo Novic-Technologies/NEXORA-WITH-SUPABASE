@@ -1,0 +1,758 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'rastun98@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptMap(data, key) {
+      return !(key in data) || (data[key] is map);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['master_admin', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVaultMeta(data) {
+      return data.keys().hasAll([
+          'id', 'schemaVersion', 'revision', 'investorsCount', 'robotsCount',
+          'rentalsCount', 'transactionsCount', 'ticketsCount', 'lastSyncedByEmail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'schemaVersion', 'revision', 'investorsCount', 'robotsCount',
+          'rentalsCount', 'transactionsCount', 'ticketsCount', 'lastSyncedByEmail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.schemaVersion is number && data.schemaVersion >= 1 &&
+        data.revision is number && data.revision >= 1 &&
+        data.investorsCount is number && data.investorsCount >= 0 &&
+        data.robotsCount is number && data.robotsCount >= 0 &&
+        data.rentalsCount is number && data.rentalsCount >= 0 &&
+        data.transactionsCount is number && data.transactionsCount >= 0 &&
+        data.ticketsCount is number && data.ticketsCount >= 0 &&
+        data.lastSyncedByEmail is string && data.lastSyncedByEmail.size() >= 3 && data.lastSyncedByEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'id', 'brandName', 'brandSubtitle', 'headquartersAddress', 'heroKicker',
+          'heroTitle', 'heroDescription', 'heroImageUrl', 'primaryCtaText',
+          'secondaryCtaText', 'activeHubsCount', 'announcementBanner', 'referralHeadline',
+          'referralDescription', 'referralRewardRatePct', 'referralDoubleYieldDays',
+          'withdrawFeePct', 'dailyWithdrawLimit', 'withdrawProcessingDays',
+          'minWithdrawUsd', 'footerNotice', 'howItWorksSteps', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'brandName', 'brandSubtitle', 'headquartersAddress', 'heroKicker',
+          'heroTitle', 'heroDescription', 'heroImageUrl', 'primaryCtaText',
+          'secondaryCtaText', 'activeHubsCount', 'announcementBanner', 'referralHeadline',
+          'referralDescription', 'referralRewardRatePct', 'referralDoubleYieldDays',
+          'withdrawFeePct', 'dailyWithdrawLimit', 'withdrawProcessingDays',
+          'minWithdrawUsd', 'footerNotice', 'howItWorksSteps', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
+        data.brandSubtitle is string && data.brandSubtitle.size() <= 120 &&
+        data.headquartersAddress is string && data.headquartersAddress.size() <= 240 &&
+        data.heroKicker is string && data.heroKicker.size() <= 120 &&
+        data.heroTitle is string && data.heroTitle.size() <= 160 &&
+        data.heroDescription is string && data.heroDescription.size() <= 1200 &&
+        data.heroImageUrl is string && data.heroImageUrl.size() <= 1000 &&
+        data.primaryCtaText is string && data.primaryCtaText.size() <= 80 &&
+        data.secondaryCtaText is string && data.secondaryCtaText.size() <= 80 &&
+        data.activeHubsCount is number && data.activeHubsCount >= 0 &&
+        data.announcementBanner is string && data.announcementBanner.size() <= 500 &&
+        data.referralHeadline is string && data.referralHeadline.size() <= 200 &&
+        data.referralDescription is string && data.referralDescription.size() <= 1000 &&
+        data.referralRewardRatePct is number && data.referralRewardRatePct >= 0 &&
+        data.referralDoubleYieldDays is number && data.referralDoubleYieldDays >= 0 &&
+        data.withdrawFeePct is number && data.withdrawFeePct >= 0 && data.withdrawFeePct <= 90 &&
+        data.dailyWithdrawLimit is number && data.dailyWithdrawLimit >= 1 &&
+        data.withdrawProcessingDays is number && data.withdrawProcessingDays >= 1 &&
+        data.minWithdrawUsd is number && data.minWithdrawUsd >= 1 &&
+        data.footerNotice is string && data.footerNotice.size() <= 200 &&
+        data.howItWorksSteps is list && data.howItWorksSteps.size() <= 10 &&
+        (data.howItWorksSteps.size() == 0 || data.howItWorksSteps[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRobot(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'modelCode', 'category', 'tagline', 'description',
+          'facilityHub', 'rentalPrice', 'dailyReturnRate', 'cycleDays',
+          'totalUnits', 'availableUnits', 'imageUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'modelCode', 'category', 'tagline', 'description',
+          'facilityHub', 'rentalPrice', 'dailyReturnRate', 'cycleDays',
+          'totalUnits', 'availableUnits', 'referralBonusUsd', 'imageUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.modelCode is string && data.modelCode.size() >= 1 && data.modelCode.size() <= 64 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.tagline is string && data.tagline.size() <= 240 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.facilityHub is string && data.facilityHub.size() <= 120 &&
+        data.rentalPrice is number && data.rentalPrice > 0 &&
+        data.dailyReturnRate is number && data.dailyReturnRate >= 0 &&
+        data.cycleDays is number && data.cycleDays >= 1 &&
+        data.totalUnits is number && data.totalUnits >= 0 &&
+        data.availableUnits is number && data.availableUnits >= 0 &&
+        isOptNumber(data, 'referralBonusUsd') &&
+        data.imageUrl is string && data.imageUrl.size() <= 300000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDispatch(data) {
+      return data.keys().hasAll(['id', 'category', 'publishedAt', 'title', 'summary', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'category', 'publishedAt', 'title', 'summary', 'imageUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.category is string && data.category.size() <= 64 &&
+        data.publishedAt is string && data.publishedAt.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2000 &&
+        isOptString(data, 'imageUrl', 300000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCryptoCoin(data) {
+      return data.keys().hasAll(['id', 'symbol', 'name', 'networks', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'symbol', 'name', 'networks', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 24 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.networks is list && data.networks.size() <= 12 &&
+        (data.networks.size() == 0 || data.networks[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvestor(data) {
+      return data.keys().hasAll([
+          'id', 'firebaseUid', 'role', 'accountStatus', 'fullName', 'email',
+          'phone', 'companyName', 'country', 'investorType', 'kycStatus',
+          'walletBalance', 'heldBalance', 'totalDeposited', 'totalWithdrawn',
+          'totalYieldCollected', 'referralCode', 'referralBonusEarned',
+          'hasApprovedDeposit', 'registeredAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'firebaseUid', 'role', 'department', 'accountStatus', 'fullName', 'email',
+          'phone', 'companyName', 'country', 'city', 'avatarUrl', 'investorType',
+          'kycStatus', 'verification', 'walletBalance', 'heldBalance', 'totalDeposited',
+          'totalWithdrawn', 'totalYieldCollected', 'referralCode', 'referredByUserId',
+          'referredByCode', 'referredByName', 'referralBonusEarned',
+          'doubleYieldActiveUntil', 'hasApprovedDeposit', 'createdByUserId',
+          'registeredAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.firebaseUid is string && data.firebaseUid.size() <= 128 &&
+        data.role in ['investor', 'moderator', 'admin', 'master_admin'] &&
+        isOptString(data, 'department', 80) &&
+        data.accountStatus in ['active', 'suspended'] &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 48 &&
+        data.companyName is string && data.companyName.size() <= 160 &&
+        data.country is string && data.country.size() <= 80 &&
+        isOptString(data, 'city', 80) &&
+        isOptString(data, 'avatarUrl', 300000) &&
+        data.investorType is string && data.investorType.size() <= 64 &&
+        data.kycStatus in ['unverified', 'pending', 'verified', 'rejected'] &&
+        isOptMap(data, 'verification') &&
+        data.walletBalance is number && data.walletBalance >= 0 &&
+        data.heldBalance is number && data.heldBalance >= 0 &&
+        data.totalDeposited is number && data.totalDeposited >= 0 &&
+        data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
+        data.totalYieldCollected is number && data.totalYieldCollected >= 0 &&
+        data.referralCode is string && data.referralCode.size() <= 32 &&
+        isOptString(data, 'referredByUserId', 128) &&
+        isOptString(data, 'referredByCode', 32) &&
+        isOptString(data, 'referredByName', 120) &&
+        data.referralBonusEarned is number && data.referralBonusEarned >= 0 &&
+        isOptString(data, 'doubleYieldActiveUntil', 64) &&
+        data.hasApprovedDeposit is bool &&
+        isOptString(data, 'createdByUserId', 128) &&
+        data.registeredAt is string && data.registeredAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCredential(data) {
+      return data.keys().hasAll(['id', 'passwordHash', 'passwordSalt', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'passwordHash', 'passwordSalt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.passwordHash is string && data.passwordHash.size() >= 32 && data.passwordHash.size() <= 256 &&
+        data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRental(data) {
+      return data.keys().hasAll([
+          'id', 'investorId', 'firebaseUid', 'robotId', 'robotName', 'robotModelCode',
+          'robotImageUrl', 'quantity', 'unitPrice', 'totalCost', 'dailyReturnRate',
+          'dailyPayout', 'cycleDays', 'yieldMultiplier', 'accruedYieldCarry',
+          'accrualAnchorAt', 'status', 'rentedAt', 'lastCollectedAt',
+          'collectedYield', 'simulatedDaysElapsed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'investorId', 'firebaseUid', 'robotId', 'robotName', 'robotModelCode',
+          'robotImageUrl', 'quantity', 'unitPrice', 'totalCost', 'dailyReturnRate',
+          'dailyPayout', 'cycleDays', 'yieldMultiplier', 'accruedYieldCarry',
+          'accrualAnchorAt', 'status', 'rentedAt', 'lastCollectedAt',
+          'collectedYield', 'simulatedDaysElapsed', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.investorId) &&
+        data.firebaseUid is string && data.firebaseUid.size() <= 128 &&
+        data.robotId is string && data.robotId.size() >= 1 && data.robotId.size() <= 128 &&
+        data.robotName is string && data.robotName.size() <= 160 &&
+        data.robotModelCode is string && data.robotModelCode.size() <= 64 &&
+        data.robotImageUrl is string && data.robotImageUrl.size() <= 300000 &&
+        data.quantity is number && data.quantity >= 1 &&
+        data.unitPrice is number && data.unitPrice >= 0 &&
+        data.totalCost is number && data.totalCost >= 0 &&
+        data.dailyReturnRate is number && data.dailyReturnRate >= 0 &&
+        data.dailyPayout is number && data.dailyPayout >= 0 &&
+        data.cycleDays is number && data.cycleDays >= 1 &&
+        data.yieldMultiplier is number && data.yieldMultiplier >= 1 &&
+        data.accruedYieldCarry is number && data.accruedYieldCarry >= 0 &&
+        data.accrualAnchorAt is string && data.accrualAnchorAt.size() <= 64 &&
+        data.status in ['active', 'completed'] &&
+        data.rentedAt is string && data.rentedAt.size() <= 64 &&
+        data.lastCollectedAt is string && data.lastCollectedAt.size() <= 64 &&
+        data.collectedYield is number && data.collectedYield >= 0 &&
+        data.simulatedDaysElapsed is number && data.simulatedDaysElapsed >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'investorId', 'firebaseUid', 'investorName', 'investorEmail',
+          'type', 'amount', 'status', 'reference', 'recordedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'investorId', 'firebaseUid', 'investorName', 'investorEmail',
+          'type', 'amount', 'netAmount', 'feeAmount', 'feePct', 'coinSymbol',
+          'networkCode', 'walletAddress', 'memo', 'txHash', 'receiptImageUrl',
+          'status', 'reference', 'reviewedBy', 'reviewedAt', 'recordedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.investorId) &&
+        data.firebaseUid is string && data.firebaseUid.size() <= 128 &&
+        data.investorName is string && data.investorName.size() <= 120 &&
+        data.investorEmail is string && data.investorEmail.size() <= 160 &&
+        data.type in ['deposit', 'withdraw', 'rental', 'yield_payout', 'referral_reward'] &&
+        data.amount is number && data.amount >= 0 &&
+        isOptNumber(data, 'netAmount') &&
+        isOptNumber(data, 'feeAmount') &&
+        isOptNumber(data, 'feePct') &&
+        isOptString(data, 'coinSymbol', 24) &&
+        isOptString(data, 'networkCode', 32) &&
+        isOptString(data, 'walletAddress', 200) &&
+        isOptString(data, 'memo', 120) &&
+        isOptString(data, 'txHash', 200) &&
+        isOptString(data, 'receiptImageUrl', 300000) &&
+        data.status in ['pending', 'completed', 'rejected'] &&
+        data.reference is string && data.reference.size() <= 400 &&
+        isOptString(data, 'reviewedBy', 120) &&
+        isOptString(data, 'reviewedAt', 64) &&
+        data.recordedAt is string && data.recordedAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'id', 'investorId', 'firebaseUid', 'investorName', 'investorEmail',
+          'subject', 'category', 'status', 'assignedDepartment',
+          'openedAt', 'lastActivityAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'investorId', 'firebaseUid', 'investorName', 'investorEmail',
+          'investorAvatarUrl', 'subject', 'category', 'status', 'assignedDepartment',
+          'openedAt', 'lastActivityAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.investorId) &&
+        data.firebaseUid is string && data.firebaseUid.size() <= 128 &&
+        data.investorName is string && data.investorName.size() <= 120 &&
+        data.investorEmail is string && data.investorEmail.size() <= 160 &&
+        isOptString(data, 'investorAvatarUrl', 300000) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+        data.assignedDepartment is string && data.assignedDepartment.size() <= 80 &&
+        data.openedAt is string && data.openedAt.size() <= 64 &&
+        data.lastActivityAt is string && data.lastActivityAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll([
+          'id', 'ticketOwnerUid', 'senderId', 'senderName', 'senderRole', 'isStaff',
+          'body', 'sentAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ticketOwnerUid', 'senderId', 'senderName', 'senderRole', 'senderDepartment',
+          'isStaff', 'body', 'imageUrl', 'sentAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.ticketOwnerUid is string && data.ticketOwnerUid.size() <= 128 &&
+        data.senderId is string && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() <= 120 &&
+        data.senderRole is string && data.senderRole.size() <= 32 &&
+        isOptString(data, 'senderDepartment', 80) &&
+        data.isStaff is bool &&
+        data.body is string && data.body.size() <= 2500 &&
+        isOptString(data, 'imageUrl', 300000) &&
+        data.sentAt is string && data.sentAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'firebaseUid', 'title', 'message', 'category',
+          'read', 'recordedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'firebaseUid', 'title', 'message', 'category',
+          'read', 'actionScreen', 'recordedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.firebaseUid is string && data.firebaseUid.size() <= 128 &&
+        data.title is string && data.title.size() <= 200 &&
+        data.message is string && data.message.size() <= 1200 &&
+        data.category is string && data.category.size() <= 40 &&
+        data.read is bool &&
+        isOptString(data, 'actionScreen', 40) &&
+        data.recordedAt is string && data.recordedAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPasswordReset(data) {
+      return data.keys().hasAll(['id', 'email', 'status', 'requestedAt', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'email', 'investorId', 'investorName', 'note', 'status',
+          'resolvedByDepartment', 'resolvedAt', 'requestedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptString(data, 'investorId', 128) &&
+        isOptString(data, 'investorName', 120) &&
+        isOptString(data, 'note', 400) &&
+        data.status in ['pending', 'resolved', 'dismissed'] &&
+        isOptString(data, 'resolvedByDepartment', 120) &&
+        isOptString(data, 'resolvedAt', 64) &&
+        data.requestedAt is string && data.requestedAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Match Blocks
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminGrant(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() && isValidAdminGrant(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'updatedAt']);
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    match /vault_meta/{metaId} {
+      allow get: if isValidId(metaId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(metaId) && isAdmin() && isValidVaultMeta(incoming()) &&
+        incoming().id == metaId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(metaId) && isAdmin() && isValidVaultMeta(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion', 'revision', 'investorsCount', 'robotsCount',
+          'rentalsCount', 'transactionsCount', 'ticketsCount', 'lastSyncedByEmail', 'updatedAt'
+        ]);
+      allow delete: if isValidId(metaId) && isAdmin();
+    }
+
+    // Non-PII Public Storefront & Fleet Catalog Collections
+    match /site_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) && isAdmin() && isValidSiteConfig(incoming()) &&
+        incoming().id == configId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidSiteConfig(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'brandSubtitle', 'headquartersAddress', 'heroKicker',
+          'heroTitle', 'heroDescription', 'heroImageUrl', 'primaryCtaText',
+          'secondaryCtaText', 'activeHubsCount', 'announcementBanner', 'referralHeadline',
+          'referralDescription', 'referralRewardRatePct', 'referralDoubleYieldDays',
+          'withdrawFeePct', 'dailyWithdrawLimit', 'withdrawProcessingDays',
+          'minWithdrawUsd', 'footerNotice', 'howItWorksSteps', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /robots/{robotId} {
+      allow get: if isValidId(robotId);
+      allow list: if true;
+      allow create: if isValidId(robotId) && isAdmin() && isValidRobot(incoming()) &&
+        incoming().id == robotId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(robotId) && isAdmin() && isValidRobot(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'modelCode', 'category', 'tagline', 'description',
+          'facilityHub', 'rentalPrice', 'dailyReturnRate', 'cycleDays',
+          'totalUnits', 'availableUnits', 'referralBonusUsd', 'imageUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(robotId) && isAdmin();
+    }
+
+    match /dispatches/{dispatchId} {
+      allow get: if isValidId(dispatchId);
+      allow list: if true;
+      allow create: if isValidId(dispatchId) && isAdmin() && isValidDispatch(incoming()) &&
+        incoming().id == dispatchId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(dispatchId) && isAdmin() && isValidDispatch(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'publishedAt', 'title', 'summary', 'imageUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(dispatchId) && isAdmin();
+    }
+
+    match /crypto_coins/{coinId} {
+      allow get: if isValidId(coinId);
+      allow list: if true;
+      allow create: if isValidId(coinId) && isAdmin() && isValidCryptoCoin(incoming()) &&
+        incoming().id == coinId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(coinId) && isAdmin() && isValidCryptoCoin(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'symbol', 'name', 'networks', 'updatedAt'
+        ]);
+      allow delete: if isValidId(coinId) && isAdmin();
+    }
+
+    // Strict PII-Isolated Accounts & Admin-Only Credential Vault
+    match /investors/{investorId} {
+      allow get: if isValidId(investorId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().firebaseUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.firebaseUid == request.auth.uid
+      );
+      allow create: if isValidId(investorId) && isVerifiedUser() && isValidInvestor(incoming()) &&
+        incoming().id == investorId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().firebaseUid == request.auth.uid &&
+            incoming().role == 'investor' &&
+            incoming().accountStatus == 'active' &&
+            incoming().kycStatus == 'unverified' &&
+            incoming().walletBalance == 0 &&
+            incoming().heldBalance == 0 &&
+            incoming().totalDeposited == 0 &&
+            incoming().totalWithdrawn == 0 &&
+            incoming().totalYieldCollected == 0 &&
+            incoming().referralBonusEarned == 0 &&
+            incoming().hasApprovedDeposit == false
+          )
+        );
+      allow update: if isValidId(investorId) && isVerifiedUser() && isValidInvestor(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'firebaseUid', 'role', 'department', 'accountStatus', 'fullName', 'email',
+            'phone', 'companyName', 'country', 'city', 'avatarUrl', 'investorType',
+            'kycStatus', 'verification', 'walletBalance', 'heldBalance', 'totalDeposited',
+            'totalWithdrawn', 'totalYieldCollected', 'referralCode', 'referredByUserId',
+            'referredByCode', 'referredByName', 'referralBonusEarned',
+            'doubleYieldActiveUntil', 'hasApprovedDeposit', 'createdByUserId', 'updatedAt'
+          ])) ||
+          (existing().firebaseUid == request.auth.uid &&
+            incoming().firebaseUid == existing().firebaseUid &&
+            incoming().role == existing().role &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().kycStatus == existing().kycStatus &&
+            incoming().walletBalance == existing().walletBalance &&
+            incoming().heldBalance == existing().heldBalance &&
+            incoming().totalDeposited == existing().totalDeposited &&
+            incoming().totalWithdrawn == existing().totalWithdrawn &&
+            incoming().totalYieldCollected == existing().totalYieldCollected &&
+            incoming().referralBonusEarned == existing().referralBonusEarned &&
+            incoming().hasApprovedDeposit == existing().hasApprovedDeposit &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'companyName', 'country', 'city', 'avatarUrl', 'investorType', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(investorId) && isAdmin();
+    }
+
+    match /investor_credentials/{investorId} {
+      allow get: if isValidId(investorId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(investorId) && isAdmin() && isValidCredential(incoming()) &&
+        incoming().id == investorId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(investorId) && isAdmin() && isValidCredential(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'passwordSalt', 'updatedAt']);
+      allow delete: if isValidId(investorId) && isAdmin();
+    }
+
+    // Financial Contracts & Transfers (Admin-authoritative writes, Owner-scoped reads)
+    match /rentals/{rentalId} {
+      allow get: if isValidId(rentalId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().firebaseUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.firebaseUid == request.auth.uid
+      );
+      allow create: if isValidId(rentalId) && isAdmin() && isValidRental(incoming()) &&
+        incoming().id == rentalId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(rentalId) && isAdmin() && isValidRental(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().investorId == existing().investorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'firebaseUid', 'yieldMultiplier', 'accruedYieldCarry', 'accrualAnchorAt',
+          'status', 'lastCollectedAt', 'collectedYield', 'simulatedDaysElapsed', 'updatedAt'
+        ]);
+      allow delete: if isValidId(rentalId) && isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().firebaseUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.firebaseUid == request.auth.uid
+      );
+      allow create: if isValidId(txId) && isAdmin() && isValidTransaction(incoming()) &&
+        incoming().id == txId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(txId) && isAdmin() && isValidTransaction(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().investorId == existing().investorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status == 'pending' || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'firebaseUid', 'investorName', 'investorEmail', 'status', 'txHash', 'reference', 'reviewedBy', 'reviewedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    // Support Desk & Master-Gated Messages Subcollection
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().firebaseUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.firebaseUid == request.auth.uid
+      );
+      allow create: if isValidId(ticketId) && isVerifiedUser() && isValidSupportTicket(incoming()) &&
+        incoming().id == ticketId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().firebaseUid == request.auth.uid &&
+            incoming().status == 'open'
+          )
+        );
+      allow update: if isValidId(ticketId) && isVerifiedUser() && isValidSupportTicket(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().investorId == existing().investorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'firebaseUid', 'investorName', 'investorEmail', 'investorAvatarUrl',
+            'status', 'assignedDepartment', 'lastActivityAt', 'updatedAt'
+          ])) ||
+          (existing().firebaseUid == request.auth.uid &&
+            existing().status != 'closed' &&
+            incoming().firebaseUid == existing().firebaseUid &&
+            incoming().status in ['open', 'in_progress'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastActivityAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(ticketId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(ticketId) && isValidId(messageId) && (
+          isAdmin() || (
+            isVerifiedUser() &&
+            exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+            get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.firebaseUid == request.auth.uid
+          )
+        );
+        allow list: if isAdmin() || (
+          isVerifiedUser() && resource.data.ticketOwnerUid == request.auth.uid
+        );
+        allow create: if isValidId(ticketId) && isValidId(messageId) && isVerifiedUser() &&
+          isValidSupportMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          incoming().ticketOwnerUid == get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.firebaseUid && (
+            isAdmin() || (
+              incoming().isStaff == false &&
+              get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.firebaseUid == request.auth.uid
+            )
+          );
+        allow update: if isValidId(ticketId) && isValidId(messageId) && isAdmin() &&
+          isValidSupportMessage(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['ticketOwnerUid', 'body', 'imageUrl', 'updatedAt']);
+        allow delete: if isValidId(ticketId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().firebaseUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.firebaseUid == request.auth.uid
+      );
+      allow create: if isValidId(notifId) && isAdmin() && isValidNotification(incoming()) &&
+        incoming().id == notifId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(notifId) && isVerifiedUser() && isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'firebaseUid', 'title', 'message', 'category', 'read', 'actionScreen', 'updatedAt'
+          ])) ||
+          (existing().firebaseUid == request.auth.uid &&
+            incoming().firebaseUid == existing().firebaseUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    match /password_resets/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId) && isAdmin() && isValidPasswordReset(incoming()) &&
+        incoming().id == requestId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isAdmin() && isValidPasswordReset(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'resolvedByDepartment', 'resolvedAt', 'note', 'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+  }
+}

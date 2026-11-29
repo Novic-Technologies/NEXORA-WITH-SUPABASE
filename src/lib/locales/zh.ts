@@ -112,6 +112,9 @@ export const zh: TranslationDict = {
     redirectReferrals: '团队奖励',
     redirectNotifications: '您的通知',
     redirectPortfolio: '您的投资组合',
+    continueWithGoogle: '使用 Google 继续',
+    orEmailPassword: '或使用邮箱和密码继续',
+    errGoogleAuth: '无法通过 Google 登录。',
   },
   overview: {
     defaultBrandSubtitle: '机器人机队',
@@ -797,6 +800,17 @@ export const zh: TranslationDict = {
     errBackupFailed: '无法处理数据库备份。',
     loadMoreFleet: '再加载 {count} 台',
     showAllFleet: '显示全部 ({count})',
+    cloudSyncTitle: '永久云端数据库',
+    cloudSyncConnectedDesc:
+      '已关联 {email} · 云端版本 #{revision} · 所有账号、充值、租约与更新均永久保存在容器外部。',
+    cloudSyncConnectDesc:
+      '绑定您的 Google 所有者账号（{email}），即可将所有部门和用户记录永久同步至容器外部的云端数据库。',
+    cloudSyncBtn: '连接 Google 云端同步',
+    cloudSyncNowBtn: '立即同步云端',
+    cloudSyncing: '正在同步云端...',
+    fbCloudSynced: '已向永久云端数据库同步 {ops} 项更新（共 {count} 个账号）。',
+    fbCloudUpToDate: '永久云端数据库已是最新（共 {count} 个账号）。',
+    fbCloudRestored: '已从永久云端数据库恢复 {count} 个账号。',
   },
   news: {
     headerTitle: '机队动态',

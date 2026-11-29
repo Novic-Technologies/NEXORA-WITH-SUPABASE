@@ -90,6 +90,7 @@ export interface VerificationRecords {
 
 export interface InvestorProfile {
   id: string;
+  firebaseUid?: string;
   role: UserRole;
   department?: CorporateDepartment;
   accountStatus: AccountStatus;
@@ -153,6 +154,7 @@ export interface RobotMachine {
 export interface MachineRental {
   id: string;
   investorId: string;
+  firebaseUid?: string;
   robotId: string;
   robotName: string;
   robotModelCode: string;
@@ -196,6 +198,7 @@ export type TransactionStatus = 'pending' | 'completed' | 'rejected';
 export interface WalletTransaction {
   id: string;
   investorId: string;
+  firebaseUid?: string;
   investorName?: string;
   investorEmail?: string;
   type: TransactionType;
@@ -269,6 +272,7 @@ export type NotificationCategory =
 export interface AppNotification {
   id: string;
   userId: string;
+  firebaseUid?: string;
   title: string;
   message: string;
   category: NotificationCategory;
@@ -351,6 +355,7 @@ export interface SupportMessage {
 export interface SupportTicket {
   id: string;
   investorId: string;
+  firebaseUid?: string;
   investorName: string;
   investorEmail: string;
   investorAvatarUrl?: string;
@@ -364,7 +369,7 @@ export interface SupportTicket {
 }
 
 export interface AdminOverviewData {
-  storageMode?: 'postgres' | 'supabase-https' | 'ephemeral-tmp' | 'local-file';
+  storageMode?: 'postgres' | 'supabase-https' | 'firebase-firestore' | 'ephemeral-tmp' | 'local-file';
   summary: {
     totalUsers: number;
     pendingDepositsCount: number;

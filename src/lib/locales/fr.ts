@@ -116,6 +116,9 @@ export const fr: TranslationDict = {
     redirectReferrals: "les récompenses d'équipe",
     redirectNotifications: 'vos notifications',
     redirectPortfolio: 'votre portefeuille',
+    continueWithGoogle: 'Continuer avec Google',
+    orEmailPassword: 'ou continuer avec e-mail et mot de passe',
+    errGoogleAuth: 'Impossible de se connecter avec Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Flotte Robotique',
@@ -824,6 +827,17 @@ export const fr: TranslationDict = {
     errBackupFailed: 'Impossible de traiter la sauvegarde de la base.',
     loadMoreFleet: 'Charger {count} de plus',
     showAllFleet: 'Tout afficher ({count})',
+    cloudSyncTitle: 'Base de données cloud permanente',
+    cloudSyncConnectedDesc:
+      'Liée à {email} · Révision cloud #{revision} · Chaque compte, dépôt, location et modification est enregistré de façon permanente hors du conteneur.',
+    cloudSyncConnectDesc:
+      'Connectez votre compte propriétaire Google ({email}) pour synchroniser en permanence tous les comptes Opérations et utilisateurs hors du conteneur.',
+    cloudSyncBtn: 'Connecter la synchro Google Cloud',
+    cloudSyncNowBtn: 'Synchroniser le cloud',
+    cloudSyncing: 'Synchronisation...',
+    fbCloudSynced: '{ops} mise(s) à jour synchronisée(s) vers le cloud ({count} comptes).',
+    fbCloudUpToDate: 'La base cloud permanente est à jour ({count} comptes).',
+    fbCloudRestored: '{count} comptes restaurés depuis la base cloud permanente.',
   },
   news: {
     headerTitle: 'Actualités Flotte',

@@ -116,6 +116,9 @@ export const de: TranslationDict = {
     redirectReferrals: 'Team-Prämien',
     redirectNotifications: 'Ihre Benachrichtigungen',
     redirectPortfolio: 'Ihr Portfolio',
+    continueWithGoogle: 'Mit Google fortfahren',
+    orEmailPassword: 'oder mit E-Mail & Passwort fortfahren',
+    errGoogleAuth: 'Anmeldung mit Google fehlgeschlagen.',
   },
   overview: {
     defaultBrandSubtitle: 'Robotik-Flotte',
@@ -826,6 +829,17 @@ export const de: TranslationDict = {
     errBackupFailed: 'Datenbank-Backup konnte nicht verarbeitet werden.',
     loadMoreFleet: '{count} weitere laden',
     showAllFleet: 'Alle anzeigen ({count})',
+    cloudSyncTitle: 'Permanente Cloud-Datenbank',
+    cloudSyncConnectedDesc:
+      'Verknüpft mit {email} · Cloud-Revision #{revision} · Jedes Konto, jede Einzahlung, Miete und Änderung wird dauerhaft außerhalb dieses Containers gespeichert.',
+    cloudSyncConnectDesc:
+      'Verbinden Sie Ihr Google-Inhaberkonto ({email}), um alle Corporate-Ops- und Nutzerkonten dauerhaft außerhalb dieses Containers zu synchronisieren.',
+    cloudSyncBtn: 'Google Cloud-Sync verbinden',
+    cloudSyncNowBtn: 'Cloud jetzt synchronisieren',
+    cloudSyncing: 'Synchronisiere Cloud...',
+    fbCloudSynced: '{ops} Aktualisierung(en) in Cloud-Datenbank synchronisiert ({count} Konten).',
+    fbCloudUpToDate: 'Permanente Cloud-Datenbank ist aktuell ({count} Konten).',
+    fbCloudRestored: '{count} Konten aus permanenter Cloud-Datenbank wiederhergestellt.',
   },
   news: {
     headerTitle: 'Flotten-Updates',

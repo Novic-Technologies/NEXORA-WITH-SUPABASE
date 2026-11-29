@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarPlus,
   Check,
+  Cloud,
   Coins,
   Cpu,
   Database,
@@ -16,7 +17,6 @@ import {
   EyeOff,
   FileCheck2,
   Globe,
-  HardDrive,
   Headphones,
   Image as ImageIcon,
   KeyRound,
@@ -66,6 +66,7 @@ import {
   parseInternationalPhone,
   type CountryOption,
 } from '../lib/countries.ts';
+import { OWNER_ADMIN_EMAIL } from '../lib/firebase.ts';
 import { useI18n } from '../lib/i18n.tsx';
 import { compressImageToDataUrl } from '../lib/imageUpload.ts';
 import type {
@@ -92,6 +93,15 @@ interface AdminViewProps {
   loading: boolean;
   onRefresh: () => Promise<void>;
   onSystemRefresh?: () => Promise<void>;
+  firebaseAdminEmail?: string | null;
+  cloudSyncRevision?: number;
+  cloudSyncing?: boolean;
+  onConnectCloudSync?: () => Promise<void>;
+  onSyncCloudNow?: () => Promise<{
+    syncedOps: number;
+    usersCount: number;
+    restoredFromCloud: boolean;
+  } | void>;
 }
 
 type AdminTab = 'transfers' | 'kyc' | 'support' | 'users' | 'fleet' | 'cms';
@@ -135,6 +145,11 @@ export function AdminView({
   loading,
   onRefresh,
   onSystemRefresh,
+  firebaseAdminEmail,
+  cloudSyncRevision = 0,
+  cloudSyncing = false,
+  onConnectCloudSync,
+  onSyncCloudNow,
 }: AdminViewProps) {
   const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
   const [tab, setTab] = useState<AdminTab>(getInitialAdminTab);
@@ -442,6 +457,46 @@ export function AdminView({
       const res = await importAdminDatabase(snapshot);
       await syncAll();
       setFeedback(fmt(t.admin.fbBackupRestored, { count: res.usersCount }));
+    } catch (err) {
+      setError(getErr(err, t.admin.errBackupFailed));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConnectCloud = async () => {
+    if (!onConnectCloudSync) return;
+    setBusyId('cloud-connect');
+    clearStatus();
+    try {
+      await onConnectCloudSync();
+      setFeedback(fmt(t.admin.fbCloudUpToDate, { count: allUsers.length }));
+    } catch (err: unknown) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setError(getErr(err, t.auth.errGoogleAuth));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleManualCloudSync = async () => {
+    if (!onSyncCloudNow) return;
+    setBusyId('cloud-sync');
+    clearStatus();
+    try {
+      const res = await onSyncCloudNow();
+      if (res && res.restoredFromCloud) {
+        setFeedback(fmt(t.admin.fbCloudRestored, { count: res.usersCount }));
+      } else if (res && res.syncedOps > 0) {
+        setFeedback(
+          fmt(t.admin.fbCloudSynced, { ops: res.syncedOps, count: res.usersCount })
+        );
+      } else {
+        setFeedback(fmt(t.admin.fbCloudUpToDate, { count: allUsers.length }));
+      }
     } catch (err) {
       setError(getErr(err, t.admin.errBackupFailed));
     } finally {
@@ -976,8 +1031,7 @@ export function AdminView({
   const pendingPwRequests = (data?.passwordResetRequests ?? []).filter(
     (r) => r.status === 'pending'
   );
-  const storageMode = data?.storageMode ?? 'local-file';
-  const isHostedDb = storageMode === 'postgres' || storageMode === 'supabase-https';
+  const isCloudConnected = Boolean(firebaseAdminEmail);
 
   return (
     <div className="pb-6 space-y-4">
@@ -1683,45 +1737,79 @@ export function AdminView({
               </div>
             )}
 
-            {/* Database Storage Mode & JSON Backup / Restore (Master Admin) */}
+            {/* Permanent Cloud Database Sync & JSON Backup (Master Admin) */}
             {isMaster && (
               <section
                 className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                  isHostedDb
+                  isCloudConnected
                     ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25'
-                    : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/25'
+                    : 'border-[#BFDBFE] dark:border-blue-900/60 bg-[#EFF6FF]/70 dark:bg-blue-950/25'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   <div
                     className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      isHostedDb
+                      isCloudConnected
                         ? 'bg-emerald-100 dark:bg-emerald-900/50 text-[#059669] dark:text-[#34D399]'
-                        : 'bg-amber-100 dark:bg-amber-900/50 text-[#D97706] dark:text-[#FBBF24]'
+                        : 'bg-blue-100 dark:bg-blue-900/50 text-[#2563EB] dark:text-[#60A5FA]'
                     }`}
                   >
-                    {isHostedDb ? (
+                    {isCloudConnected ? (
                       <Database className="w-4 h-4" />
                     ) : (
-                      <HardDrive className="w-4 h-4" />
+                      <Cloud className="w-4 h-4" />
                     )}
                   </div>
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
-                      {fmt(
-                        isHostedDb
-                          ? t.admin.storageHostedTitle
-                          : t.admin.storageLocalWarningTitle,
-                        { mode: storageMode }
-                      )}
+                      {t.admin.cloudSyncTitle}
                     </p>
                     <p className="text-[11px] text-[#374151] dark:text-[#CBD5E1] leading-relaxed">
-                      {isHostedDb
-                        ? t.admin.storageHostedDesc
-                        : t.admin.storageLocalWarningDesc}
+                      {isCloudConnected
+                        ? fmt(t.admin.cloudSyncConnectedDesc, {
+                            email: firebaseAdminEmail || OWNER_ADMIN_EMAIL,
+                            revision: cloudSyncRevision || 1,
+                          })
+                        : fmt(t.admin.cloudSyncConnectDesc, {
+                            email: OWNER_ADMIN_EMAIL,
+                          })}
                     </p>
                   </div>
                 </div>
+
+                {isCloudConnected ? (
+                  <button
+                    type="button"
+                    disabled={cloudSyncing || busyId === 'cloud-sync'}
+                    onClick={() => void handleManualCloudSync()}
+                    className="w-full h-9 px-3 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        cloudSyncing || busyId === 'cloud-sync' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>
+                      {cloudSyncing || busyId === 'cloud-sync'
+                        ? t.admin.cloudSyncing
+                        : t.admin.cloudSyncNowBtn}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyId === 'cloud-connect'}
+                    onClick={() => void handleConnectCloud()}
+                    className="w-full h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>
+                      {busyId === 'cloud-connect'
+                        ? t.common.pleaseWait
+                        : t.admin.cloudSyncBtn}
+                    </span>
+                  </button>
+                )}
 
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                   <button

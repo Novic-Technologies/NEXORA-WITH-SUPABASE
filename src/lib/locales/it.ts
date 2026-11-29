@@ -116,6 +116,9 @@ export const it: TranslationDict = {
     redirectReferrals: 'i premi del team',
     redirectNotifications: 'le tue notifiche',
     redirectPortfolio: 'il tuo portafoglio',
+    continueWithGoogle: 'Continua con Google',
+    orEmailPassword: 'o continua con email e password',
+    errGoogleAuth: 'Impossibile accedere con Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Flotta Robotica',
@@ -825,6 +828,17 @@ export const it: TranslationDict = {
     errBackupFailed: 'Impossibile elaborare il backup del database.',
     loadMoreFleet: 'Carica altri {count}',
     showAllFleet: 'Mostra tutti ({count})',
+    cloudSyncTitle: 'Database Cloud Permanente',
+    cloudSyncConnectedDesc:
+      'Collegato a {email} · Revisione cloud #{revision} · Ogni account, deposito, noleggio e modifica è salvato in modo permanente fuori dal container.',
+    cloudSyncConnectDesc:
+      'Collega il tuo account proprietario Google ({email}) per mantenere sincronizzati permanentemente tutti gli account Operazioni e utenti fuori dal container.',
+    cloudSyncBtn: 'Connetti Google Cloud Sync',
+    cloudSyncNowBtn: 'Sincronizza Cloud Ora',
+    cloudSyncing: 'Sincronizzazione...',
+    fbCloudSynced: '{ops} aggiornamento/i sincronizzato/i sul Cloud ({count} account).',
+    fbCloudUpToDate: 'Il Database Cloud permanente è aggiornato ({count} account).',
+    fbCloudRestored: 'Ripristinati {count} account dal Database Cloud permanente.',
   },
   news: {
     headerTitle: 'Aggiornamenti Flotta',

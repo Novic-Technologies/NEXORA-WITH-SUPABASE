@@ -191,6 +191,30 @@ export async function loginInvestor(payload: {
   return res;
 }
 
+export async function loginWithGoogleToken(payload: {
+  idToken: string;
+  referralCode?: string;
+}): Promise<{ token: string; investor: InvestorProfile }> {
+  const res = await apiRequest<{ token: string; investor: InvestorProfile }>(
+    '/api/auth/google',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  setAuthToken(res.token);
+  return res;
+}
+
+export async function linkFirebaseAccount(
+  idToken: string
+): Promise<{ investor: InvestorProfile }> {
+  return apiRequest<{ investor: InvestorProfile }>('/api/auth/link-firebase', {
+    method: 'POST',
+    body: JSON.stringify({ idToken }),
+  });
+}
+
 export function requestPasswordReset(payload: {
   email: string;
   note?: string;

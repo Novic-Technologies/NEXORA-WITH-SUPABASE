@@ -116,6 +116,9 @@ export const ru: TranslationDict = {
     redirectReferrals: 'командные награды',
     redirectNotifications: 'ваши уведомления',
     redirectPortfolio: 'ваш портфель',
+    continueWithGoogle: 'Продолжить с Google',
+    orEmailPassword: 'или войти по эл. почте и паролю',
+    errGoogleAuth: 'Не удалось войти через Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Роботизированный флот',
@@ -822,6 +825,17 @@ export const ru: TranslationDict = {
     errBackupFailed: 'Не удалось обработать резервную копию базы данных.',
     loadMoreFleet: 'Загрузить ещё {count}',
     showAllFleet: 'Показать все ({count})',
+    cloudSyncTitle: 'Постоянная облачная БД',
+    cloudSyncConnectedDesc:
+      'Привязано к {email} · Ревизия #{revision} · Все аккаунты, депозиты, аренды и изменения постоянно сохраняются вне контейнера.',
+    cloudSyncConnectDesc:
+      'Подключите аккаунт владельца Google ({email}), чтобы постоянно синхронизировать все учётные записи отделов и пользователей вне контейнера.',
+    cloudSyncBtn: 'Подключить Google Cloud Sync',
+    cloudSyncNowBtn: 'Синхронизировать облако',
+    cloudSyncing: 'Синхронизация...',
+    fbCloudSynced: 'Синхронизировано {ops} обновл. в облачную БД ({count} акк.).',
+    fbCloudUpToDate: 'Постоянная облачная БД актуальна ({count} акк.).',
+    fbCloudRestored: 'Восстановлено {count} аккаунтов из облачной БД.',
   },
   news: {
     headerTitle: 'Новости парка',

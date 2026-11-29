@@ -1,0 +1,501 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "Admin Grant",
+      "description": "Explicitly authorized platform administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["master_admin", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt", "updatedAt"]
+    },
+    "VaultMeta": {
+      "title": "Vault Metadata",
+      "description": "Administrative sync metadata tracking authoritative Firestore database state revisions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemaVersion": { "type": "number" },
+        "revision": { "type": "number" },
+        "investorsCount": { "type": "number" },
+        "robotsCount": { "type": "number" },
+        "rentalsCount": { "type": "number" },
+        "transactionsCount": { "type": "number" },
+        "ticketsCount": { "type": "number" },
+        "lastSyncedByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "schemaVersion",
+        "revision",
+        "investorsCount",
+        "robotsCount",
+        "rentalsCount",
+        "transactionsCount",
+        "ticketsCount",
+        "lastSyncedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteConfigDoc": {
+      "title": "Site Configuration",
+      "description": "Public Nexora AI storefront copy, withdrawal rules, referral settings, and branding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "brandSubtitle": { "type": "string", "maxLength": 120 },
+        "headquartersAddress": { "type": "string", "maxLength": 240 },
+        "heroKicker": { "type": "string", "maxLength": 120 },
+        "heroTitle": { "type": "string", "maxLength": 160 },
+        "heroDescription": { "type": "string", "maxLength": 1200 },
+        "heroImageUrl": { "type": "string", "maxLength": 1000 },
+        "primaryCtaText": { "type": "string", "maxLength": 80 },
+        "secondaryCtaText": { "type": "string", "maxLength": 80 },
+        "activeHubsCount": { "type": "number" },
+        "announcementBanner": { "type": "string", "maxLength": 500 },
+        "referralHeadline": { "type": "string", "maxLength": 200 },
+        "referralDescription": { "type": "string", "maxLength": 1000 },
+        "referralRewardRatePct": { "type": "number" },
+        "referralDoubleYieldDays": { "type": "number" },
+        "withdrawFeePct": { "type": "number" },
+        "dailyWithdrawLimit": { "type": "number" },
+        "withdrawProcessingDays": { "type": "number" },
+        "minWithdrawUsd": { "type": "number" },
+        "footerNotice": { "type": "string", "maxLength": 200 },
+        "howItWorksSteps": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "brandName",
+        "brandSubtitle",
+        "headquartersAddress",
+        "heroKicker",
+        "heroTitle",
+        "heroDescription",
+        "heroImageUrl",
+        "primaryCtaText",
+        "secondaryCtaText",
+        "activeHubsCount",
+        "announcementBanner",
+        "referralHeadline",
+        "referralDescription",
+        "referralRewardRatePct",
+        "referralDoubleYieldDays",
+        "withdrawFeePct",
+        "dailyWithdrawLimit",
+        "withdrawProcessingDays",
+        "minWithdrawUsd",
+        "footerNotice",
+        "howItWorksSteps",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RobotMachineDoc": {
+      "title": "Robot Machine",
+      "description": "Autonomous AI robotic fleet unit available for leasing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "modelCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "facilityHub": { "type": "string", "maxLength": 120 },
+        "rentalPrice": { "type": "number" },
+        "dailyReturnRate": { "type": "number" },
+        "cycleDays": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "availableUnits": { "type": "number" },
+        "referralBonusUsd": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "modelCode",
+        "category",
+        "tagline",
+        "description",
+        "facilityHub",
+        "rentalPrice",
+        "dailyReturnRate",
+        "cycleDays",
+        "totalUnits",
+        "availableUnits",
+        "imageUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FleetDispatchDoc": {
+      "title": "Fleet Dispatch",
+      "description": "Corporate fleet news update or deployment notice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 64 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "category", "publishedAt", "title", "summary", "createdAt", "updatedAt"]
+    },
+    "CryptoCoinDoc": {
+      "title": "Crypto Coin Config",
+      "description": "Supported Binance cryptocurrency and its settlement network deposit configurations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "networks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "symbol", "name", "networks", "createdAt", "updatedAt"]
+    },
+    "InvestorAccountDoc": {
+      "title": "Investor Account",
+      "description": "Investor or Corporate Operations user profile with isolated PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["investor", "moderator", "admin", "master_admin"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 48 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 300000 },
+        "investorType": { "type": "string", "maxLength": 64 },
+        "kycStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "verification": { "type": "object" },
+        "walletBalance": { "type": "number" },
+        "heldBalance": { "type": "number" },
+        "totalDeposited": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "totalYieldCollected": { "type": "number" },
+        "referralCode": { "type": "string", "maxLength": 32 },
+        "referredByUserId": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 32 },
+        "referredByName": { "type": "string", "maxLength": 120 },
+        "referralBonusEarned": { "type": "number" },
+        "doubleYieldActiveUntil": { "type": "string", "maxLength": 64 },
+        "hasApprovedDeposit": { "type": "boolean" },
+        "createdByUserId": { "type": "string", "maxLength": 128 },
+        "registeredAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "firebaseUid",
+        "role",
+        "accountStatus",
+        "fullName",
+        "email",
+        "phone",
+        "companyName",
+        "country",
+        "investorType",
+        "kycStatus",
+        "walletBalance",
+        "heldBalance",
+        "totalDeposited",
+        "totalWithdrawn",
+        "totalYieldCollected",
+        "referralCode",
+        "referralBonusEarned",
+        "hasApprovedDeposit",
+        "registeredAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InvestorCredentialDoc": {
+      "title": "Investor Credential",
+      "description": "Strict admin-only cryptographic scrypt password hash and salt for Nexora account hydration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passwordHash": { "type": "string", "minLength": 32, "maxLength": 256 },
+        "passwordSalt": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "passwordHash", "passwordSalt", "createdAt", "updatedAt"]
+    },
+    "RentalDoc": {
+      "title": "Machine Rental",
+      "description": "Active or completed AI robotics lease contract.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "robotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "robotName": { "type": "string", "maxLength": 160 },
+        "robotModelCode": { "type": "string", "maxLength": 64 },
+        "robotImageUrl": { "type": "string", "maxLength": 300000 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "dailyReturnRate": { "type": "number" },
+        "dailyPayout": { "type": "number" },
+        "cycleDays": { "type": "number" },
+        "yieldMultiplier": { "type": "number" },
+        "accruedYieldCarry": { "type": "number" },
+        "accrualAnchorAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "rentedAt": { "type": "string", "maxLength": 64 },
+        "lastCollectedAt": { "type": "string", "maxLength": 64 },
+        "collectedYield": { "type": "number" },
+        "simulatedDaysElapsed": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "investorId",
+        "firebaseUid",
+        "robotId",
+        "robotName",
+        "robotModelCode",
+        "robotImageUrl",
+        "quantity",
+        "unitPrice",
+        "totalCost",
+        "dailyReturnRate",
+        "dailyPayout",
+        "cycleDays",
+        "yieldMultiplier",
+        "accruedYieldCarry",
+        "accrualAnchorAt",
+        "status",
+        "rentedAt",
+        "lastCollectedAt",
+        "collectedYield",
+        "simulatedDaysElapsed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionDoc": {
+      "title": "Wallet Transaction",
+      "description": "Crypto deposit, withdrawal, machine rental, yield claim, or referral payout record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "investorEmail": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "rental", "yield_payout", "referral_reward"] },
+        "amount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "feeAmount": { "type": "number" },
+        "feePct": { "type": "number" },
+        "coinSymbol": { "type": "string", "maxLength": 24 },
+        "networkCode": { "type": "string", "maxLength": 32 },
+        "walletAddress": { "type": "string", "maxLength": 200 },
+        "memo": { "type": "string", "maxLength": 120 },
+        "txHash": { "type": "string", "maxLength": 200 },
+        "receiptImageUrl": { "type": "string", "maxLength": 300000 },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "reference": { "type": "string", "maxLength": 400 },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "investorId",
+        "firebaseUid",
+        "investorName",
+        "investorEmail",
+        "type",
+        "amount",
+        "status",
+        "reference",
+        "recordedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportTicketDoc": {
+      "title": "Support Ticket",
+      "description": "Investor support conversation routed to Nexora Support Department.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "investorEmail": { "type": "string", "maxLength": 160 },
+        "investorAvatarUrl": { "type": "string", "maxLength": 300000 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "assignedDepartment": { "type": "string", "maxLength": 80 },
+        "openedAt": { "type": "string", "maxLength": 64 },
+        "lastActivityAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "investorId",
+        "firebaseUid",
+        "investorName",
+        "investorEmail",
+        "subject",
+        "category",
+        "status",
+        "assignedDepartment",
+        "openedAt",
+        "lastActivityAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportMessageDoc": {
+      "title": "Support Message",
+      "description": "Individual message inside a support ticket subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketOwnerUid": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "maxLength": 32 },
+        "senderDepartment": { "type": "string", "maxLength": 80 },
+        "isStaff": { "type": "boolean" },
+        "body": { "type": "string", "maxLength": 2500 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "sentAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketOwnerUid", "senderId", "senderName", "senderRole", "isStaff", "body", "sentAt", "createdAt", "updatedAt"]
+    },
+    "NotificationDoc": {
+      "title": "Notification",
+      "description": "Account-scoped notification item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 1200 },
+        "category": { "type": "string", "maxLength": 40 },
+        "read": { "type": "boolean" },
+        "actionScreen": { "type": "string", "maxLength": 40 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "firebaseUid", "title", "message", "category", "read", "recordedAt", "createdAt", "updatedAt"]
+    },
+    "PasswordResetDoc": {
+      "title": "Password Reset Request",
+      "description": "Password reset ticket queued for Technical Department.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "investorId": { "type": "string", "maxLength": 128 },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "resolvedByDepartment": { "type": "string", "maxLength": 120 },
+        "resolvedAt": { "type": "string", "maxLength": 64 },
+        "requestedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "status", "requestedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Authorized Corporate Operations administrators."
+    },
+    "/vault_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/VaultMeta" },
+      "description": "Administrative sync revision metadata."
+    },
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfigDoc" },
+      "description": "Public storefront and withdrawal configuration."
+    },
+    "/robots/{robotId}": {
+      "schema": { "$ref": "#/entities/RobotMachineDoc" },
+      "description": "114 unique Nexora AI robotic fleet units."
+    },
+    "/dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/FleetDispatchDoc" },
+      "description": "Public fleet dispatches and corporate updates."
+    },
+    "/crypto_coins/{coinId}": {
+      "schema": { "$ref": "#/entities/CryptoCoinDoc" },
+      "description": "16 Binance-supported coins and network deposit rules."
+    },
+    "/investors/{investorId}": {
+      "schema": { "$ref": "#/entities/InvestorAccountDoc" },
+      "description": "Investor and corporate department member profiles (strict owner/admin PII access)."
+    },
+    "/investor_credentials/{investorId}": {
+      "schema": { "$ref": "#/entities/InvestorCredentialDoc" },
+      "description": "Admin-only scrypt password hashes and salts for container recovery."
+    },
+    "/rentals/{rentalId}": {
+      "schema": { "$ref": "#/entities/RentalDoc" },
+      "description": "Investor machine lease contracts."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionDoc" },
+      "description": "Deposits, withdrawals, rentals, yields, and referral commissions."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicketDoc" },
+      "description": "Investor support desk tickets."
+    },
+    "/support_tickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessageDoc" },
+      "description": "Support messages protected by parent ticket ownership gate."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationDoc" },
+      "description": "Account-scoped investor and corporate notifications."
+    },
+    "/password_resets/{requestId}": {
+      "schema": { "$ref": "#/entities/PasswordResetDoc" },
+      "description": "Admin-managed password recovery tickets."
+    }
+  }
+}

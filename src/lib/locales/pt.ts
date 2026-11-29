@@ -116,6 +116,9 @@ export const pt: TranslationDict = {
     redirectReferrals: 'as recompensas da equipe',
     redirectNotifications: 'suas notificações',
     redirectPortfolio: 'seu portfólio',
+    continueWithGoogle: 'Continuar com Google',
+    orEmailPassword: 'ou continuar com e-mail e senha',
+    errGoogleAuth: 'Não foi possível entrar com o Google.',
   },
   overview: {
     defaultBrandSubtitle: 'Frota Robótica',
@@ -826,6 +829,17 @@ export const pt: TranslationDict = {
     errBackupFailed: 'Não foi possível processar o backup do banco de dados.',
     loadMoreFleet: 'Carregar mais {count}',
     showAllFleet: 'Mostrar todos ({count})',
+    cloudSyncTitle: 'Banco de Dados em Nuvem Permanente',
+    cloudSyncConnectedDesc:
+      'Vinculado a {email} · Revisão na nuvem #{revision} · Cada conta, depósito, aluguel e atualização é salvo permanentemente fora deste contêiner.',
+    cloudSyncConnectDesc:
+      'Conecte sua conta de proprietário Google ({email}) para manter todas as contas de Operações e usuários sincronizadas permanentemente fora deste contêiner.',
+    cloudSyncBtn: 'Conectar Sincronização Google',
+    cloudSyncNowBtn: 'Sincronizar Nuvem Agora',
+    cloudSyncing: 'Sincronizando...',
+    fbCloudSynced: '{ops} atualização(ões) sincronizada(s) no Banco em Nuvem ({count} contas).',
+    fbCloudUpToDate: 'O Banco de Dados em Nuvem está atualizado ({count} contas).',
+    fbCloudRestored: 'Restauradas {count} contas do Banco de Dados em Nuvem Permanente.',
   },
   news: {
     headerTitle: 'Atualizações da Frota',
