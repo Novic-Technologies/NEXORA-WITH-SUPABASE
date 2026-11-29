@@ -116,9 +116,15 @@ export const ru: TranslationDict = {
     redirectReferrals: 'командные награды',
     redirectNotifications: 'ваши уведомления',
     redirectPortfolio: 'ваш портфель',
-    continueWithGoogle: 'Продолжить с Google',
-    orEmailPassword: 'или войти по эл. почте и паролю',
-    errGoogleAuth: 'Не удалось войти через Google.',
+    confirmPassword: 'Подтвердите пароль',
+    confirmPasswordPlaceholder: 'Введите пароль ещё раз',
+    errPasswordMismatch: 'Пароли не совпадают.',
+    referralAppliedTitle: 'Приглашение от: {name}',
+    referralAppliedSub:
+      'Код {code} применён · бонус {rate}% и двойная доходность 2x',
+    referralChecking: 'Проверка реферального кода…',
+    referralInvalidCode: 'Реферальный код не найден. Проверьте или очистите поле.',
+    referralEditCode: 'Изменить',
   },
   overview: {
     defaultBrandSubtitle: 'Роботизированный флот',

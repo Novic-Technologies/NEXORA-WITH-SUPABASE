@@ -115,9 +115,15 @@ export const ar: TranslationDict = {
     redirectReferrals: 'مكافآت الفريق',
     redirectNotifications: 'إشعاراتك',
     redirectPortfolio: 'محفظتك',
-    continueWithGoogle: 'المتابعة باستخدام Google',
-    orEmailPassword: 'أو المتابعة بالبريد الإلكتروني وكلمة المرور',
-    errGoogleAuth: 'تعذّر تسجيل الدخول عبر Google.',
+    confirmPassword: 'تأكيد كلمة المرور',
+    confirmPasswordPlaceholder: 'أعد إدخال كلمة المرور',
+    errPasswordMismatch: 'كلمتا المرور غير متطابقتين.',
+    referralAppliedTitle: 'بدعوة من {name}',
+    referralAppliedSub:
+      'تم تطبيق رمز الدعوة {code} · مكافأة {rate}% ومضاعفة العائد 2x',
+    referralChecking: 'جارٍ التحقق من رمز الدعوة…',
+    referralInvalidCode: 'رمز الدعوة غير موجود. تحقق منه أو امسحه للمتابعة.',
+    referralEditCode: 'تعديل الرمز',
   },
   overview: {
     defaultBrandSubtitle: 'أسطول الروبوتات',

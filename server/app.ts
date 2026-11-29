@@ -350,10 +350,15 @@ function validateSupportPicture(value: unknown): {
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_RENEW_THRESHOLD_MS = 25 * 24 * 60 * 60 * 1000;
 
+function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 function signSessionToken(investorId: string): string {
   const payload = Buffer.from(
     JSON.stringify({
       sub: investorId,
+      jti: crypto.randomBytes(12).toString('hex'),
       iat: Date.now(),
       exp: Date.now() + SESSION_TTL_MS,
     })
@@ -363,6 +368,46 @@ function signSessionToken(investorId: string): string {
     .update(payload)
     .digest('base64url');
   return `${payload}.${signature}`;
+}
+
+function issueSessionToken(db: DatabaseState, investorId: string): string {
+  const token = signSessionToken(investorId);
+  const now = Date.now();
+  const expiresAt = now + SESSION_TTL_MS;
+  const activeSessions = (db.sessions ?? []).filter((s) => s.expiresAt > now);
+  const userSessions = activeSessions.filter((s) => s.investorId === investorId);
+  const otherSessions = activeSessions.filter((s) => s.investorId !== investorId);
+  const trimmedUserSessions = userSessions.slice(-19);
+  trimmedUserSessions.push({
+    id: `ses_${crypto.randomUUID().slice(0, 10)}`,
+    tokenHash: hashSessionToken(token),
+    investorId,
+    createdAt: new Date(now).toISOString(),
+    expiresAt,
+  });
+  db.sessions = [...otherSessions, ...trimmedUserSessions];
+  saveDatabase(db);
+  return token;
+}
+
+function revokeSessionByToken(db: DatabaseState, token: string): boolean {
+  if (!token || !db.sessions?.length) return false;
+  const targetHash = hashSessionToken(token);
+  const next = db.sessions.filter((s) => s.tokenHash !== targetHash);
+  if (next.length !== db.sessions.length) {
+    db.sessions = next;
+    saveDatabase(db);
+    return true;
+  }
+  return false;
+}
+
+function revokeUserSessions(db: DatabaseState, investorId: string, keepToken?: string): void {
+  if (!db.sessions?.length) return;
+  const keepHash = keepToken ? hashSessionToken(keepToken) : null;
+  db.sessions = db.sessions.filter(
+    (s) => s.investorId !== investorId || (keepHash !== null && s.tokenHash === keepHash)
+  );
 }
 
 export function verifySessionTokenWithMeta(
@@ -394,8 +439,22 @@ export function verifySessionTokenWithMeta(
   }
 }
 
+function verifySessionAgainstDb(
+  db: DatabaseState,
+  token: string
+): { investorId: string; exp: number } | null {
+  if (!token) return null;
+  const tokenHash = hashSessionToken(token);
+  const stored = db.sessions?.find((s) => s.tokenHash === tokenHash);
+  if (!stored || stored.expiresAt <= Date.now()) {
+    return null;
+  }
+  return { investorId: stored.investorId, exp: stored.expiresAt };
+}
+
 export function verifySessionToken(token: string): string | null {
-  return verifySessionTokenWithMeta(token)?.investorId ?? null;
+  const db = loadDatabase();
+  return verifySessionAgainstDb(db, token)?.investorId ?? null;
 }
 
 function parseCookies(cookieHeader?: string): Record<string, string> {
@@ -411,9 +470,16 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
 }
 
 function extractToken(req: Request): { token: string | null; viaCookie: boolean } {
+  const customToken = req.headers['x-nexora-token'];
+  if (typeof customToken === 'string' && customToken.trim()) {
+    return { token: customToken.trim(), viaCookie: false };
+  }
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    return { token: authHeader.slice(7).trim(), viaCookie: false };
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) {
+      return { token: bearer, viaCookie: false };
+    }
   }
   const cookies = parseCookies(req.headers.cookie);
   if (cookies[SESSION_COOKIE]) {
@@ -543,108 +609,6 @@ function syncEnvMasterAdmin(): void {
   }
 }
 
-function findOrProvisionGoogleInvestor(
-  db: DatabaseState,
-  verified: VerifiedFirebaseToken,
-  referralCodeInput = ''
-): { investor: StoredInvestor; created: boolean; changed: boolean } {
-  let target = db.investors.find(
-    (inv) =>
-      inv.firebaseUid === verified.uid ||
-      inv.email.trim().toLowerCase() === verified.email
-  );
-
-  const isOwner = verified.email === OWNER_GOOGLE_EMAIL || isSystemOwnerEmail(verified.email, db);
-
-  if (target) {
-    let changed = false;
-    if (target.firebaseUid !== verified.uid) {
-      target.firebaseUid = verified.uid;
-      changed = true;
-    }
-    if (isOwner && target.role !== 'master_admin') {
-      target.role = 'master_admin';
-      target.department = 'Executive Operations';
-      target.kycStatus = 'verified';
-      changed = true;
-    }
-    if (!target.avatarUrl && verified.picture) {
-      target.avatarUrl = verified.picture;
-      changed = true;
-    }
-    return { investor: target, created: false, changed };
-  }
-
-  let referrer: StoredInvestor | undefined;
-  if (!isOwner && referralCodeInput) {
-    referrer = db.investors.find(
-      (inv) => inv.referralCode.toUpperCase() === referralCodeInput
-    );
-  }
-
-  const usedCodes = new Set(db.investors.map((i) => i.referralCode));
-  const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
-  const displayName =
-    verified.name && verified.name.length >= 2
-      ? verified.name
-      : isOwner
-        ? 'Corporate Operations Director'
-        : verified.email.split('@')[0];
-
-  target = {
-    id: isOwner
-      ? db.investors.some((u) => u.id === 'inv_ops_owner_google')
-        ? `inv_ops_${crypto.randomUUID().slice(0, 8)}`
-        : 'inv_ops_owner_google'
-      : `inv_${crypto.randomUUID().slice(0, 12)}`,
-    firebaseUid: verified.uid,
-    role: isOwner ? 'master_admin' : 'investor',
-    department: isOwner ? 'Executive Operations' : undefined,
-    accountStatus: 'active',
-    fullName: displayName,
-    email: verified.email,
-    phone: '',
-    companyName: isOwner ? 'Nexora AI Corporate Operations' : 'Personal Portfolio',
-    country: 'Global',
-    avatarUrl: verified.picture,
-    investorType: isOwner ? 'Institutional Fund' : 'Individual Investor',
-    kycStatus: isOwner ? 'verified' : 'unverified',
-    walletBalance: 0,
-    heldBalance: 0,
-    totalDeposited: 0,
-    totalWithdrawn: 0,
-    totalYieldCollected: 0,
-    referralCode: generateReferralCode(displayName, usedCodes),
-    referredByUserId: referrer?.id,
-    referredByCode: referrer?.referralCode,
-    referredByName: referrer
-      ? isSystemOwner(referrer)
-        ? 'Nexora Partner Program'
-        : referrer.fullName
-      : undefined,
-    referralBonusEarned: 0,
-    hasApprovedDeposit: false,
-    createdAt: new Date().toISOString(),
-    passwordHash: hash,
-    passwordSalt: salt,
-  };
-
-  db.investors.push(target);
-  createNotificationRecord(db, {
-    userId: target.id,
-    title: isOwner
-      ? 'Corporate Operations Google Sync Active'
-      : `Welcome to ${db.siteConfig.brandName}`,
-    message: isOwner
-      ? 'Your Google owner account is linked to Nexora Cloud Database persistence.'
-      : 'Complete your profile & KYC verification to lease AI robotic fleet units.',
-    category: isOwner ? 'admin' : 'system',
-    actionScreen: isOwner ? 'admin' : 'verification',
-  });
-
-  return { investor: target, created: true, changed: true };
-}
-
 async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
@@ -652,8 +616,6 @@ async function requireAuth(
 ): Promise<void> {
   try {
     const { token, viaCookie } = extractToken(req);
-    const rawFbHeader = req.headers['x-firebase-id-token'];
-    const firebaseIdToken = typeof rawFbHeader === 'string' ? rawFbHeader.trim() : '';
 
     if (
       viaCookie &&
@@ -675,28 +637,13 @@ async function requireAuth(
     }
 
     const db = loadDatabase();
-    const verifiedToken = token ? verifySessionTokenWithMeta(token) : null;
-    let found = verifiedToken
+    const verifiedToken = token ? verifySessionAgainstDb(db, token) : null;
+    const found = verifiedToken
       ? db.investors.find((inv) => inv.id === verifiedToken.investorId)
       : undefined;
-    let resolvedViaFirebase = false;
-
-    if (!found && firebaseIdToken) {
-      try {
-        const verifiedFb = await verifyFirebaseGoogleIdToken(firebaseIdToken);
-        const provisioned = findOrProvisionGoogleInvestor(db, verifiedFb);
-        found = provisioned.investor;
-        if (provisioned.changed) {
-          saveDatabase(db);
-        }
-        resolvedViaFirebase = true;
-      } catch {
-        // Fall through to standard 401 response below
-      }
-    }
 
     if (!found) {
-      if (viaCookie || token) {
+      if (viaCookie) {
         clearSessionCookie(req, res);
       }
       const errMsg = !token
@@ -709,23 +656,25 @@ async function requireAuth(
     }
 
     if (found.accountStatus === 'suspended') {
+      revokeUserSessions(db, found.id);
+      saveDatabase(db);
+      if (viaCookie) {
+        clearSessionCookie(req, res);
+      }
       res.status(403).json({
         error: 'This account has been suspended by Nexora Compliance & Technical Support.',
       });
       return;
     }
 
-    if (
-      resolvedViaFirebase ||
-      (verifiedToken && verifiedToken.exp - Date.now() < SESSION_RENEW_THRESHOLD_MS)
-    ) {
-      const renewedToken = signSessionToken(found.id);
+    if (verifiedToken && verifiedToken.exp - Date.now() < SESSION_RENEW_THRESHOLD_MS) {
+      const renewedToken = issueSessionToken(db, found.id);
       setSessionCookie(req, res, renewedToken);
       res.setHeader('X-Refreshed-Token', renewedToken);
     }
 
     req.investor = found;
-    req.authViaCookie = viaCookie && !resolvedViaFirebase;
+    req.authViaCookie = viaCookie;
     next();
   } catch (err) {
     next(err);
@@ -1017,9 +966,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       category: 'admin',
       actionScreen: 'admin',
     });
-    saveDatabase(db);
-
-    const token = signSessionToken(opsDirector.id);
+    const token = issueSessionToken(db, opsDirector.id);
     setSessionCookie(req, res, token);
     res.status(201).json({
       token,
@@ -1029,6 +976,31 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
 
   app.post('/api/auth/corporate-setup', handleCorporateSetup);
   app.post('/api/auth/claim-master-admin', handleCorporateSetup);
+
+  app.get('/api/referrals/validate', (req: Request, res: Response) => {
+    const rawCode = typeof req.query.code === 'string' ? req.query.code.trim().toUpperCase() : '';
+    if (!rawCode) {
+      res.json({ valid: false, code: '' });
+      return;
+    }
+    const db = loadDatabase();
+    const referrer = db.investors.find(
+      (inv) =>
+        inv.referralCode.toUpperCase() === rawCode &&
+        inv.accountStatus !== 'suspended'
+    );
+    if (!referrer) {
+      res.json({ valid: false, code: rawCode });
+      return;
+    }
+    res.json({
+      valid: true,
+      code: referrer.referralCode,
+      referrerLabel: isSystemOwner(referrer) ? 'Nexora Partner Program' : referrer.fullName,
+      rewardRatePct: db.siteConfig.referralRewardRatePct,
+      doubleYieldDays: db.siteConfig.referralDoubleYieldDays,
+    });
+  });
 
   app.post('/api/auth/register', async (req: Request, res: Response) => {
     const body = req.body as Record<string, unknown>;
@@ -1145,10 +1117,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       });
     }
 
-    saveDatabase(db);
+    const token = issueSessionToken(db, newInvestor.id);
     sendToVisibleStaff(db, newInvestor, { type: 'admin:queue_updated' });
 
-    const token = signSessionToken(newInvestor.id);
     setSessionCookie(req, res, token);
     res.status(201).json({
       token,
@@ -1184,62 +1155,11 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       return;
     }
 
-    const token = signSessionToken(investor.id);
+    const token = issueSessionToken(db, investor.id);
     setSessionCookie(req, res, token);
     res.json({
       token,
       investor: sanitizeInvestor(investor),
-    });
-  });
-
-  // Google Sign-In via verified Firebase Auth ID token
-  app.post('/api/auth/google', async (req: Request, res: Response) => {
-    const body = req.body as Record<string, unknown>;
-    const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
-    const referralCodeInput =
-      typeof body.referralCode === 'string' ? body.referralCode.trim().toUpperCase() : '';
-
-    if (!idToken) {
-      res.status(400).json({ error: 'Missing Google sign-in token.' });
-      return;
-    }
-
-    let verified: VerifiedFirebaseToken;
-    try {
-      verified = await verifyFirebaseGoogleIdToken(idToken);
-    } catch (err) {
-      res.status(401).json({
-        error: err instanceof Error ? err.message : 'Google authentication failed.',
-      });
-      return;
-    }
-
-    const db = loadDatabase();
-    const { investor: target, created, changed } = findOrProvisionGoogleInvestor(
-      db,
-      verified,
-      referralCodeInput
-    );
-
-    if (target.accountStatus === 'suspended') {
-      res.status(403).json({
-        error: 'This account is suspended. Contact Nexora Compliance or Technical Support.',
-      });
-      return;
-    }
-
-    if (changed) {
-      saveDatabase(db);
-    }
-    if (created && target.role !== 'master_admin') {
-      sendToVisibleStaff(db, target, { type: 'admin:queue_updated' });
-    }
-
-    const token = signSessionToken(target.id);
-    setSessionCookie(req, res, token);
-    res.json({
-      token,
-      investor: sanitizeInvestor(target),
     });
   });
 
@@ -1397,6 +1317,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         }
       }
 
+      const currentToken = extractToken(req).token ?? undefined;
+      revokeUserSessions(db, target.id, currentToken);
+
       notifyUser(db, {
         userId: target.id,
         title: 'Password Updated · Technical Department',
@@ -1412,13 +1335,22 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   );
 
   app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const { token } = extractToken(req);
+    if (token) {
+      const db = loadDatabase();
+      revokeSessionByToken(db, token);
+    }
     clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     const existingToken = extractToken(req).token;
-    const token = !existingToken || req.authViaCookie ? signSessionToken(req.investor!.id) : undefined;
+    const db = loadDatabase();
+    const token =
+      !existingToken || req.authViaCookie
+        ? issueSessionToken(db, req.investor!.id)
+        : existingToken;
     if (token && !res.getHeader('X-Refreshed-Token')) {
       res.setHeader('X-Refreshed-Token', token);
     }
@@ -2307,10 +2239,11 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     requireMasterAdmin,
     (_req: AuthenticatedRequest, res: Response) => {
       const db = loadDatabase();
+      const { sessions: _omittedSessions, ...snapshot } = db;
       res.json({
         exportedAt: new Date().toISOString(),
         storageMode: getStorageMode(),
-        snapshot: db,
+        snapshot,
       });
     }
   );
@@ -2331,8 +2264,12 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         return;
       }
 
+      const currentDb = loadDatabase();
       const caller = req.investor!;
-      const { db } = normalizeLoadedState(rawSnapshot);
+      const { db } = normalizeLoadedState({
+        ...rawSnapshot,
+        sessions: currentDb.sessions,
+      });
       const callerEmail = caller.email.trim().toLowerCase();
       let matchedCaller =
         db.investors.find((inv) => inv.id === caller.id) ||
@@ -2350,8 +2287,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         matchedCaller.firebaseUid = caller.firebaseUid;
       }
 
-      saveDatabase(db);
-      const freshToken = signSessionToken(matchedCaller.id);
+      const freshToken = issueSessionToken(db, matchedCaller.id);
       setSessionCookie(req, res, freshToken);
       res.setHeader('X-Refreshed-Token', freshToken);
       broadcastAll({ type: 'site:updated', siteConfig: db.siteConfig });
@@ -3004,6 +2940,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         }
         if (body.accountStatus === 'active' || body.accountStatus === 'suspended') {
           target.accountStatus = body.accountStatus;
+          if (body.accountStatus === 'suspended') {
+            revokeUserSessions(db, target.id);
+          }
         }
       }
 
@@ -3072,6 +3011,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       const { hash, salt } = hashPassword(newPassword);
       target.passwordHash = hash;
       target.passwordSalt = salt;
+      revokeUserSessions(db, target.id);
 
       const now = new Date().toISOString();
       for (const reqItem of db.passwordResetRequests) {
@@ -3265,6 +3205,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
           return;
         }
         target.accountStatus = accountStatus;
+        if (accountStatus === 'suspended') {
+          revokeUserSessions(db, target.id);
+        }
       }
 
       const deptLabel = target.department || 'Investor Access';

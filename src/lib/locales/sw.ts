@@ -116,9 +116,15 @@ export const sw: TranslationDict = {
     redirectReferrals: 'zawadi za timu',
     redirectNotifications: 'arifa zako',
     redirectPortfolio: 'kwingineko yako',
-    continueWithGoogle: 'Endelea na Google',
-    orEmailPassword: 'au endelea kwa barua pepe na nenosiri',
-    errGoogleAuth: 'Imeshindikana kuingia kwa Google.',
+    confirmPassword: 'Thibitisha nenosiri',
+    confirmPasswordPlaceholder: 'Andika tena nenosiri',
+    errPasswordMismatch: 'Nenosiri hazilingani. Hakikisha zinalingana.',
+    referralAppliedTitle: 'Umealikwa na {name}',
+    referralAppliedSub:
+      'Msimbo {code} umetumika · zawadi ya {rate}% na mapato mara 2x',
+    referralChecking: 'Inathibitisha msimbo wa rufaa…',
+    referralInvalidCode: 'Msimbo wa rufaa haupatikani. Hakikisha au futa ili kuendelea.',
+    referralEditCode: 'Hariri msimbo',
   },
   overview: {
     defaultBrandSubtitle: 'Kikosi cha Roboti',

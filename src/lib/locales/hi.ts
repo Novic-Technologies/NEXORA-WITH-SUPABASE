@@ -116,9 +116,15 @@ export const hi: TranslationDict = {
     redirectReferrals: 'टीम पुरस्कार',
     redirectNotifications: 'आपकी सूचनाएं',
     redirectPortfolio: 'आपका पोर्टफोलियो',
-    continueWithGoogle: 'Google के साथ जारी रखें',
-    orEmailPassword: 'या ईमेल और पासवर्ड से जारी रखें',
-    errGoogleAuth: 'Google से साइन इन करने में असमर्थ।',
+    confirmPassword: 'पासवर्ड की पुष्टि करें',
+    confirmPasswordPlaceholder: 'पासवर्ड फिर से दर्ज करें',
+    errPasswordMismatch: 'पासवर्ड मेल नहीं खाते। कृपया पुनः जांचें।',
+    referralAppliedTitle: '{name} द्वारा आमंत्रित',
+    referralAppliedSub:
+      'रेफरल कोड {code} लागू · {rate}% पार्टनर इनाम और 2x यील्ड के लिए पात्र',
+    referralChecking: 'रेफरल कोड सत्यापित किया जा रहा है…',
+    referralInvalidCode: 'रेफरल कोड नहीं मिला। जांचें या खाली छोड़ें।',
+    referralEditCode: 'बदलें',
   },
   overview: {
     defaultBrandSubtitle: 'रोबोटिक्स फ्लीट',

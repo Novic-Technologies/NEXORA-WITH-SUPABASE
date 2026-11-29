@@ -247,9 +247,14 @@ export interface TranslationDict {
     redirectReferrals: string;
     redirectNotifications: string;
     redirectPortfolio: string;
-    continueWithGoogle: string;
-    orEmailPassword: string;
-    errGoogleAuth: string;
+    confirmPassword: string;
+    confirmPasswordPlaceholder: string;
+    errPasswordMismatch: string;
+    referralAppliedTitle: string;
+    referralAppliedSub: string;
+    referralChecking: string;
+    referralInvalidCode: string;
+    referralEditCode: string;
   };
   overview: {
     defaultBrandSubtitle: string;

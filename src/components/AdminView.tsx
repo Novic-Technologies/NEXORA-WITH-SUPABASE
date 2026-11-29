@@ -475,7 +475,7 @@ export function AdminView({
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setError(getErr(err, t.auth.errGoogleAuth));
+        setError(getErr(err, t.auth.errAuthFailed));
       }
     } finally {
       setBusyId(null);

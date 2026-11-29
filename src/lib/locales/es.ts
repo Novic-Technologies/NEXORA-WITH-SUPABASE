@@ -116,9 +116,15 @@ export const es: TranslationDict = {
     redirectReferrals: 'las recompensas de equipo',
     redirectNotifications: 'tus notificaciones',
     redirectPortfolio: 'tu portafolio',
-    continueWithGoogle: 'Continuar con Google',
-    orEmailPassword: 'o continuar con correo y contraseña',
-    errGoogleAuth: 'No se pudo iniciar sesión con Google.',
+    confirmPassword: 'Confirmar contraseña',
+    confirmPasswordPlaceholder: 'Vuelve a escribir tu contraseña',
+    errPasswordMismatch: 'Las contraseñas no coinciden. Verifica ambos campos.',
+    referralAppliedTitle: 'Invitado por {name}',
+    referralAppliedSub:
+      'Código {code} aplicado · {rate}% de recompensa y elegible para rendimiento 2x',
+    referralChecking: 'Verificando código de referido…',
+    referralInvalidCode: 'Código de referido no encontrado. Verifica o borra para continuar.',
+    referralEditCode: 'Editar código',
   },
   overview: {
     defaultBrandSubtitle: 'Flota Robótica',

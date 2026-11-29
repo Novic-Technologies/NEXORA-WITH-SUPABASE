@@ -116,9 +116,15 @@ export const pt: TranslationDict = {
     redirectReferrals: 'as recompensas da equipe',
     redirectNotifications: 'suas notificações',
     redirectPortfolio: 'seu portfólio',
-    continueWithGoogle: 'Continuar com Google',
-    orEmailPassword: 'ou continuar com e-mail e senha',
-    errGoogleAuth: 'Não foi possível entrar com o Google.',
+    confirmPassword: 'Confirmar senha',
+    confirmPasswordPlaceholder: 'Digite a senha novamente',
+    errPasswordMismatch: 'As senhas não coincidem.',
+    referralAppliedTitle: 'Convidado por {name}',
+    referralAppliedSub:
+      'Código {code} aplicado · {rate}% de bônus e rendimento 2x elegível',
+    referralChecking: 'Verificando código de indicação…',
+    referralInvalidCode: 'Código de indicação não encontrado. Verifique ou limpe.',
+    referralEditCode: 'Editar',
   },
   overview: {
     defaultBrandSubtitle: 'Frota Robótica',

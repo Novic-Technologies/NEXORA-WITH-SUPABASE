@@ -113,9 +113,15 @@ export const ja: TranslationDict = {
     redirectReferrals: 'チーム報酬',
     redirectNotifications: '通知一覧',
     redirectPortfolio: 'ポートフォリオ',
-    continueWithGoogle: 'Googleで続行',
-    orEmailPassword: 'またはメールとパスワードで続行',
-    errGoogleAuth: 'Googleでサインインできませんでした。',
+    confirmPassword: 'パスワードの確認',
+    confirmPasswordPlaceholder: 'パスワードを再入力',
+    errPasswordMismatch: 'パスワードが一致しません。',
+    referralAppliedTitle: '{name} さんからの招待',
+    referralAppliedSub:
+      '紹介コード {code} 適用済み · {rate}% 報酬 & 2倍利回り対象',
+    referralChecking: '紹介コードを確認中…',
+    referralInvalidCode: '紹介コードが見つかりません。確認または空欄にしてください。',
+    referralEditCode: '変更',
   },
   overview: {
     defaultBrandSubtitle: 'ロボティクス・フリート',

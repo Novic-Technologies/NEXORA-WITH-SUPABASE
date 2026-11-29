@@ -116,9 +116,15 @@ export const de: TranslationDict = {
     redirectReferrals: 'Team-Prämien',
     redirectNotifications: 'Ihre Benachrichtigungen',
     redirectPortfolio: 'Ihr Portfolio',
-    continueWithGoogle: 'Mit Google fortfahren',
-    orEmailPassword: 'oder mit E-Mail & Passwort fortfahren',
-    errGoogleAuth: 'Anmeldung mit Google fehlgeschlagen.',
+    confirmPassword: 'Passwort bestätigen',
+    confirmPasswordPlaceholder: 'Passwort erneut eingeben',
+    errPasswordMismatch: 'Passwörter stimmen nicht überein.',
+    referralAppliedTitle: 'Eingeladen von {name}',
+    referralAppliedSub:
+      'Code {code} aktiv · {rate}% Partnerbonus & 2x Ertragsprogramm berechtigt',
+    referralChecking: 'Empfehlungscode wird geprüft…',
+    referralInvalidCode: 'Empfehlungscode nicht gefunden. Prüfen oder löschen.',
+    referralEditCode: 'Ändern',
   },
   overview: {
     defaultBrandSubtitle: 'Robotik-Flotte',

@@ -27,6 +27,14 @@ export interface StoredInvestor extends InvestorProfile {
   passwordSalt: string;
 }
 
+export interface StoredSession {
+  id: string;
+  tokenHash: string;
+  investorId: string;
+  createdAt: string;
+  expiresAt: number;
+}
+
 export interface DatabaseState {
   investors: StoredInvestor[];
   robots: RobotMachine[];
@@ -38,6 +46,7 @@ export interface DatabaseState {
   supportTickets: SupportTicket[];
   cryptoCoins: BinanceCoinConfig[];
   siteConfig: SiteConfig;
+  sessions?: StoredSession[];
 }
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -444,6 +453,7 @@ function createSeedDatabase(): DatabaseState {
     supportTickets: [],
     cryptoCoins: structuredClone(BINANCE_COINS),
     siteConfig: structuredClone(DEFAULT_SITE_CONFIG),
+    sessions: [],
   };
 }
 
@@ -564,6 +574,20 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     needsSave = true;
   }
 
+  const nowMs = Date.now();
+  const rawSessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+  const sessions = rawSessions.filter(
+    (s) =>
+      s &&
+      typeof s.tokenHash === 'string' &&
+      typeof s.investorId === 'string' &&
+      typeof s.expiresAt === 'number' &&
+      s.expiresAt > nowMs
+  );
+  if (sessions.length !== rawSessions.length) {
+    needsSave = true;
+  }
+
   const db: DatabaseState = {
     investors,
     robots,
@@ -577,6 +601,7 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     supportTickets: Array.isArray(parsed.supportTickets) ? parsed.supportTickets : [],
     cryptoCoins: existingCoins,
     siteConfig: siteNorm.config,
+    sessions,
   };
 
   return { db, needsSave };

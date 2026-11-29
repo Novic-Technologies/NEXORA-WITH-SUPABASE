@@ -22,7 +22,6 @@ import type {
   UserRole,
   WalletTransaction,
 } from '../types.ts';
-import { auth } from './firebase.ts';
 
 const LEGACY_AUTH_TOKEN_STORAGE_KEY = 'nexora_session_token';
 
@@ -40,44 +39,21 @@ clearLegacyStoredAuthTokens();
 
 let inMemoryAuthToken: string | null = null;
 let authTokenEpoch = 0;
-let activeAuthProvider: 'firebase' | 'password' | null = null;
 let activeAuthEmail: string | null = null;
-let googleAuthInFlightCount = 0;
 let unauthorizedHandler: ((message: string) => void) | null = null;
 let sessionRecoveredHandler: ((investor: InvestorProfile) => void) | null = null;
-let inFlightRecovery: Promise<boolean> | null = null;
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
 }
 
-export function markGoogleAuthInFlight(active: boolean): void {
-  if (active) {
-    googleAuthInFlightCount += 1;
-  } else {
-    googleAuthInFlightCount = Math.max(0, googleAuthInFlightCount - 1);
-  }
-}
-
-export function isGoogleAuthInFlight(): boolean {
-  return googleAuthInFlightCount > 0;
-}
-
-export function setAuthSessionContext(
-  investor: InvestorProfile | null,
-  provider?: 'firebase' | 'password'
-): void {
+export function setAuthSessionContext(investor: InvestorProfile | null): void {
   activeAuthEmail = investor ? investor.email.trim().toLowerCase() : null;
-  if (provider) {
-    activeAuthProvider = provider;
-  } else if (!investor) {
-    activeAuthProvider = null;
-  }
 }
 
 export function setAuthToken(
   token: string | null,
-  opts?: { provider?: 'firebase' | 'password' | null; email?: string | null; bumpEpoch?: boolean }
+  opts?: { email?: string | null; bumpEpoch?: boolean }
 ): void {
   const shouldBump = opts?.bumpEpoch !== false && inMemoryAuthToken !== token;
   inMemoryAuthToken = token;
@@ -85,16 +61,10 @@ export function setAuthToken(
     authTokenEpoch += 1;
   }
   if (token === null) {
-    activeAuthProvider = null;
     activeAuthEmail = null;
     clearLegacyStoredAuthTokens();
-  } else {
-    if (opts?.provider !== undefined) {
-      activeAuthProvider = opts.provider;
-    }
-    if (opts?.email !== undefined) {
-      activeAuthEmail = opts.email ? opts.email.trim().toLowerCase() : null;
-    }
+  } else if (opts?.email !== undefined) {
+    activeAuthEmail = opts.email ? opts.email.trim().toLowerCase() : null;
   }
 }
 
@@ -119,69 +89,15 @@ export class ApiError extends Error {
   }
 }
 
-const SKIP_RECOVERY_PATHS = new Set([
+const PUBLIC_OR_AUTH_ACTION_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/corporate-setup',
   '/api/auth/claim-master-admin',
-  '/api/auth/google',
-  '/api/auth/link-firebase',
+  '/api/auth/password-reset-request',
   '/api/auth/logout',
+  '/api/referrals/validate',
 ]);
-
-async function recoverFirebaseSession(expectedEpoch: number): Promise<boolean> {
-  if (inFlightRecovery) {
-    return inFlightRecovery;
-  }
-  inFlightRecovery = (async () => {
-    try {
-      await auth.authStateReady().catch(() => {});
-      if (authTokenEpoch !== expectedEpoch || activeAuthProvider === 'password') {
-        return false;
-      }
-      const fbUser = auth.currentUser;
-      if (!fbUser || !fbUser.emailVerified) return false;
-      if (
-        activeAuthEmail &&
-        fbUser.email &&
-        fbUser.email.trim().toLowerCase() !== activeAuthEmail
-      ) {
-        return false;
-      }
-      const idToken = await fbUser.getIdToken(true);
-      if (!idToken || authTokenEpoch !== expectedEpoch) return false;
-      const response = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ idToken }),
-      });
-      if (!response.ok || authTokenEpoch !== expectedEpoch) {
-        return false;
-      }
-      const data = (await response.json().catch(() => null)) as
-        | { token?: string; investor?: InvestorProfile }
-        | null;
-      if (!data?.token || !data?.investor || authTokenEpoch !== expectedEpoch) {
-        return false;
-      }
-      setAuthToken(data.token, {
-        provider: 'firebase',
-        email: data.investor.email,
-      });
-      sessionRecoveredHandler?.(data.investor);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      inFlightRecovery = null;
-    }
-  })();
-  return inFlightRecovery;
-}
 
 async function apiRequest<T>(
   path: string,
@@ -196,24 +112,8 @@ async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
   if (inMemoryAuthToken) {
+    headers.set('X-Nexora-Token', inMemoryAuthToken);
     headers.set('Authorization', `Bearer ${inMemoryAuthToken}`);
-  }
-  if (!SKIP_RECOVERY_PATHS.has(path) && activeAuthProvider === 'firebase') {
-    try {
-      const fbUser = auth.currentUser;
-      if (
-        fbUser &&
-        fbUser.emailVerified &&
-        (!activeAuthEmail || fbUser.email?.trim().toLowerCase() === activeAuthEmail)
-      ) {
-        const fbIdToken = await fbUser.getIdToken();
-        if (fbIdToken) {
-          headers.set('X-Firebase-Id-Token', fbIdToken);
-        }
-      }
-    } catch {
-      // Ignore Firebase ID token read error and rely on session token/cookie
-    }
   }
 
   const response = await fetch(path, {
@@ -230,7 +130,8 @@ async function apiRequest<T>(
   const data = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
     const errMsg = data.error || `Request failed (${response.status})`;
-    if (response.status === 401 && !SKIP_RECOVERY_PATHS.has(path)) {
+    const cleanPath = path.split('?')[0];
+    if (response.status === 401 && !PUBLIC_OR_AUTH_ACTION_PATHS.has(cleanPath)) {
       if (authTokenEpoch !== requestEpoch) {
         if (!retried && inMemoryAuthToken) {
           return apiRequest<T>(path, init, true);
@@ -238,16 +139,9 @@ async function apiRequest<T>(
         throw new ApiError(errMsg, response.status);
       }
 
-      if (!retried && activeAuthProvider !== 'password') {
-        const recovered = await recoverFirebaseSession(requestEpoch);
-        if (recovered) {
-          return apiRequest<T>(path, init, true);
-        }
-      }
-
       if (authTokenEpoch === requestEpoch) {
         setAuthToken(null);
-        if (path !== '/api/auth/me' && hadToken) {
+        if (cleanPath !== '/api/auth/me' && hadToken) {
           unauthorizedHandler?.(errMsg);
         }
       }
@@ -281,6 +175,22 @@ export function fetchOverview(): Promise<OverviewResponse> {
   return apiRequest<OverviewResponse>('/api/overview');
 }
 
+export interface ReferralValidationResponse {
+  valid: boolean;
+  code: string;
+  referrerLabel?: string;
+  rewardRatePct?: number;
+  doubleYieldDays?: number;
+}
+
+export function validateReferralCode(
+  code: string
+): Promise<ReferralValidationResponse> {
+  return apiRequest<ReferralValidationResponse>(
+    `/api/referrals/validate?code=${encodeURIComponent(code.trim().toUpperCase())}`
+  );
+}
+
 export async function setupCorporatePortal(payload: {
   fullName: string;
   email: string;
@@ -296,7 +206,7 @@ export async function setupCorporatePortal(payload: {
       body: JSON.stringify(payload),
     }
   );
-  setAuthToken(res.token, { provider: 'password', email: res.investor.email });
+  setAuthToken(res.token, { email: res.investor.email });
   return res;
 }
 
@@ -319,7 +229,7 @@ export async function registerInvestor(payload: {
       body: JSON.stringify(payload),
     }
   );
-  setAuthToken(res.token, { provider: 'password', email: res.investor.email });
+  setAuthToken(res.token, { email: res.investor.email });
   return res;
 }
 
@@ -334,28 +244,8 @@ export async function loginInvestor(payload: {
       body: JSON.stringify(payload),
     }
   );
-  setAuthToken(res.token, { provider: 'password', email: res.investor.email });
+  setAuthToken(res.token, { email: res.investor.email });
   return res;
-}
-
-export async function loginWithGoogleToken(payload: {
-  idToken: string;
-  referralCode?: string;
-}): Promise<{ token: string; investor: InvestorProfile }> {
-  markGoogleAuthInFlight(true);
-  try {
-    const res = await apiRequest<{ token: string; investor: InvestorProfile }>(
-      '/api/auth/google',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    );
-    setAuthToken(res.token, { provider: 'firebase', email: res.investor.email });
-    return res;
-  } finally {
-    markGoogleAuthInFlight(false);
-  }
 }
 
 export async function linkFirebaseAccount(
@@ -404,13 +294,9 @@ export async function fetchCurrentInvestor(): Promise<{
 }> {
   const res = await apiRequest<{ investor: InvestorProfile; token?: string }>('/api/auth/me');
   if (res.token && !inMemoryAuthToken) {
-    setAuthToken(res.token, { bumpEpoch: false });
+    setAuthToken(res.token, { bumpEpoch: false, email: res.investor.email });
   }
-  const fbUser = auth.currentUser;
-  const isSameFbUser =
-    Boolean(fbUser?.emailVerified) &&
-    fbUser?.email?.trim().toLowerCase() === res.investor.email.trim().toLowerCase();
-  setAuthSessionContext(res.investor, isSameFbUser ? 'firebase' : 'password');
+  setAuthSessionContext(res.investor);
   return res;
 }
 

@@ -112,9 +112,15 @@ export const zh: TranslationDict = {
     redirectReferrals: '团队奖励',
     redirectNotifications: '您的通知',
     redirectPortfolio: '您的投资组合',
-    continueWithGoogle: '使用 Google 继续',
-    orEmailPassword: '或使用邮箱和密码继续',
-    errGoogleAuth: '无法通过 Google 登录。',
+    confirmPassword: '确认密码',
+    confirmPasswordPlaceholder: '请再次输入密码',
+    errPasswordMismatch: '两次输入的密码不一致。',
+    referralAppliedTitle: '来自 {name} 的邀请',
+    referralAppliedSub:
+      '已应用邀请码 {code} · 享 {rate}% 合作奖励与 2 倍每日收益资格',
+    referralChecking: '正在验证邀请码…',
+    referralInvalidCode: '未找到该邀请码，请核对或清空后继续。',
+    referralEditCode: '修改邀请码',
   },
   overview: {
     defaultBrandSubtitle: '机器人机队',

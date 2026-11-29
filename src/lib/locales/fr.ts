@@ -116,9 +116,15 @@ export const fr: TranslationDict = {
     redirectReferrals: "les récompenses d'équipe",
     redirectNotifications: 'vos notifications',
     redirectPortfolio: 'votre portefeuille',
-    continueWithGoogle: 'Continuer avec Google',
-    orEmailPassword: 'ou continuer avec e-mail et mot de passe',
-    errGoogleAuth: 'Impossible de se connecter avec Google.',
+    confirmPassword: 'Confirmer le mot de passe',
+    confirmPasswordPlaceholder: 'Saisissez à nouveau le mot de passe',
+    errPasswordMismatch: 'Les mots de passe ne correspondent pas.',
+    referralAppliedTitle: 'Invité par {name}',
+    referralAppliedSub:
+      'Code {code} appliqué · {rate}% de prime partenaire et rendement 2x éligible',
+    referralChecking: 'Vérification du code de parrainage…',
+    referralInvalidCode: 'Code de parrainage introuvable. Vérifiez ou effacez pour continuer.',
+    referralEditCode: 'Modifier',
   },
   overview: {
     defaultBrandSubtitle: 'Flotte Robotique',

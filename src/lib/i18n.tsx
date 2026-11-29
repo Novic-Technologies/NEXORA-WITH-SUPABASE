@@ -345,11 +345,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     (msg: string): string => {
       if (!msg) return msg;
       const lower = msg.toLowerCase();
-      if (
-        lower.includes('session expired') ||
-        lower.includes('authentication required') ||
-        lower.includes('sign in again')
-      ) {
+      if (lower.includes('session expired')) {
         return t.nav.sessionExpired;
       }
       return msg;

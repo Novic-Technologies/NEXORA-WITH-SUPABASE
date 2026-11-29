@@ -46,9 +46,7 @@ import {
   fetchSupportTickets,
   fetchTransactions,
   getAuthToken,
-  isGoogleAuthInFlight,
   linkFirebaseAccount,
-  loginWithGoogleToken,
   logoutInvestor,
   markAllNotificationsRead,
   markNotificationRead,
@@ -119,21 +117,58 @@ function readSavedScreen(): AppScreen {
   return 'home';
 }
 
+function readInitialReferralCode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramCode = (params.get('ref') || params.get('referral') || '').trim().toUpperCase();
+    if (paramCode) return paramCode;
+    const pathMatch = /^\/ref\/([A-Za-z0-9_-]+)/i.exec(window.location.pathname);
+    if (pathMatch?.[1]) return pathMatch[1].trim().toUpperCase();
+  } catch {
+    // Ignore URL parse errors
+  }
+  return '';
+}
+
+function clearReferralFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    if (url.searchParams.has('ref')) {
+      url.searchParams.delete('ref');
+      changed = true;
+    }
+    if (url.searchParams.has('referral')) {
+      url.searchParams.delete('referral');
+      changed = true;
+    }
+    if (/^\/ref\//i.test(url.pathname)) {
+      url.pathname = '/';
+      changed = true;
+    }
+    if (changed) {
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {
+    // Ignore history API errors
+  }
+}
+
 export default function App() {
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
   const { t, fmt, localizeSiteConfig, translateServerMessage } = useI18n();
 
-  const [initialRefCode] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    const params = new URLSearchParams(window.location.search);
-    return (params.get('ref') || '').trim().toUpperCase();
-  });
+  const [initialRefCode, setInitialRefCode] = useState<string>(() => readInitialReferralCode());
 
-  const [screen, setScreen] = useState<AppScreen>(() => readSavedScreen());
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    readInitialReferralCode() ? 'auth' : readSavedScreen()
+  );
   const [pendingScreen, setPendingScreen] = useState<AppScreen | null>(null);
   const [authInitialMode, setAuthInitialMode] = useState<
     'signin' | 'register' | 'claim_admin'
-  >(initialRefCode ? 'register' : 'signin');
+  >(() => (readInitialReferralCode() ? 'register' : 'signin'));
   const [walletTab, setWalletTab] = useState<'deposit' | 'withdraw'>('deposit');
   const [suggestedDepositUsd, setSuggestedDepositUsd] = useState<number | undefined>(
     undefined
@@ -615,12 +650,14 @@ export default function App() {
         investorRef.current = res.investor;
         setInvestor(res.investor);
         setAuthChecking(false);
-        void loadWorkspaceData();
-        if (
+        clearReferralFromUrl();
+        const isStaffUser =
           res.investor.role === 'master_admin' ||
           res.investor.role === 'admin' ||
-          res.investor.role === 'moderator'
-        ) {
+          res.investor.role === 'moderator';
+        setScreen((curr) => (curr === 'auth' ? (isStaffUser ? 'admin' : 'mine') : curr));
+        void loadWorkspaceData();
+        if (isStaffUser) {
           fetchAdminOverview()
             .then((d) => setAdminData(d))
             .catch(() => {});
@@ -686,41 +723,6 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (
-      authChecking ||
-      investor ||
-      !firebaseUser ||
-      !firebaseUser.emailVerified ||
-      isGoogleAuthInFlight()
-    ) {
-      return;
-    }
-    const email = (firebaseUser.email || '').trim().toLowerCase();
-    if (email !== OWNER_ADMIN_EMAIL) {
-      return;
-    }
-    let cancelled = false;
-    void firebaseUser
-      .getIdToken()
-      .then((idToken) => loginWithGoogleToken({ idToken }))
-      .then((res) => {
-        if (cancelled || unmountedRef.current) return;
-        investorRef.current = res.investor;
-        setInvestor(res.investor);
-        void loadWorkspaceData(true);
-        if (res.investor.role === 'master_admin') {
-          void fetchAdminOverview()
-            .then((d) => setAdminData(d))
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [authChecking, investor, firebaseUser, loadWorkspaceData]);
 
   useEffect(() => {
     if (investor?.role !== 'master_admin' || !firebaseUser || !firebaseAdminEmail) {
@@ -850,6 +852,8 @@ export default function App() {
 
     const target = pendingScreen ?? (isStaff ? 'admin' : 'mine');
     setPendingScreen(null);
+    setInitialRefCode('');
+    clearReferralFromUrl();
     setScreen(target);
     window.scrollTo(0, 0);
   };
@@ -1010,6 +1014,8 @@ export default function App() {
               }
               onBack={() => {
                 setPendingScreen(null);
+                setInitialRefCode('');
+                clearReferralFromUrl();
                 setScreen('home');
               }}
               onAuthenticated={handleAuthenticated}
@@ -1164,13 +1170,17 @@ export default function App() {
             />
           ) : (
             <AuthView
-              initialMode="signin"
+              initialMode={authInitialMode}
               initialReferralCode={initialRefCode}
               masterAdminClaimed={
                 overview?.corporateInitialized ?? overview?.masterAdminClaimed ?? true
               }
               brandName={brandName}
-              onBack={() => setScreen('home')}
+              onBack={() => {
+                setInitialRefCode('');
+                clearReferralFromUrl();
+                setScreen('home');
+              }}
               onAuthenticated={handleAuthenticated}
             />
           )}

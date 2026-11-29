@@ -116,9 +116,15 @@ export const it: TranslationDict = {
     redirectReferrals: 'i premi del team',
     redirectNotifications: 'le tue notifiche',
     redirectPortfolio: 'il tuo portafoglio',
-    continueWithGoogle: 'Continua con Google',
-    orEmailPassword: 'o continua con email e password',
-    errGoogleAuth: 'Impossibile accedere con Google.',
+    confirmPassword: 'Conferma password',
+    confirmPasswordPlaceholder: 'Reinserisci la password',
+    errPasswordMismatch: 'Le password non corrispondono.',
+    referralAppliedTitle: 'Invitato da {name}',
+    referralAppliedSub:
+      'Codice {code} applicato · {rate}% premio partner e rendimento 2x idoneo',
+    referralChecking: 'Verifica del codice invito…',
+    referralInvalidCode: 'Codice invito non trovato. Controlla o cancella per continuare.',
+    referralEditCode: 'Modifica',
   },
   overview: {
     defaultBrandSubtitle: 'Flotta Robotica',

@@ -116,9 +116,15 @@ export const en: TranslationDict = {
     redirectReferrals: 'team rewards',
     redirectNotifications: 'your notifications',
     redirectPortfolio: 'your portfolio',
-    continueWithGoogle: 'Continue with Google',
-    orEmailPassword: 'or continue with email & password',
-    errGoogleAuth: 'Unable to sign in with Google.',
+    confirmPassword: 'Confirm password',
+    confirmPasswordPlaceholder: 'Re-enter your password',
+    errPasswordMismatch: 'Passwords do not match. Re-enter both fields.',
+    referralAppliedTitle: 'Invited by {name}',
+    referralAppliedSub:
+      'Referral code {code} applied · {rate}% partner reward & 2x yield eligible',
+    referralChecking: 'Verifying referral code…',
+    referralInvalidCode: 'Referral code not found. Double-check or clear to continue.',
+    referralEditCode: 'Edit code',
   },
   overview: {
     defaultBrandSubtitle: 'Robotics Fleet',
