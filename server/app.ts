@@ -902,7 +902,9 @@ export async function initializeAppRuntime(): Promise<void> {
       }
     }
     syncEnvMasterAdmin();
-    await flushDatabaseWrites();
+    await flushDatabaseWrites().catch((err) => {
+      console.error('Initial database flush warning:', err);
+    });
   })().finally(() => {
     runtimeInitPromise = null;
   });
@@ -2338,7 +2340,10 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     requireAuth,
     requireStaff,
     async (req: AuthenticatedRequest, res: Response) => {
-      const db = await getReadDatabase();
+      const db =
+        isSupabaseConfigured() && isServerlessRuntime()
+          ? await ensureDatabaseLoaded({ forceRefresh: true })
+          : await getReadDatabase();
       const actor = req.investor!;
       const actorRank = roleRank(actor.role);
       const actorIsOwner = isSystemOwner(actor);

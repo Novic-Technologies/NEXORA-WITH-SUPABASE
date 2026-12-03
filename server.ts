@@ -202,7 +202,7 @@ async function startServer() {
     }
     if (changed) {
       saveDatabase(db);
-      void flushDatabaseWrites();
+      flushDatabaseWrites().catch(() => {});
     }
 
     for (const c of clients) {

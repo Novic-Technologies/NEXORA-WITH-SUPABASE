@@ -96,6 +96,7 @@ const PERMANENT_OPS_PASSWORD_SALT = 'f190ed39ab26b66c63c9d93138949edb';
 
 let cachedDb: DatabaseState | null = null;
 let pendingSavePromise: Promise<void> = Promise.resolve();
+let lastSaveError: Error | null = null;
 let runtimeSessionSecretCache: string | null = null;
 let lastSupabaseLoadAt = 0;
 let inFlightSupabaseLoad: Promise<DatabaseState> | null = null;
@@ -892,17 +893,29 @@ export function saveDatabase(db: DatabaseState): void {
     lastSupabaseLoadAt = Date.now();
     pendingSavePromise = pendingSavePromise
       .catch(() => {})
-      .then(() => syncDatabaseToSupabase(snapshot))
-      .catch((err) => {
-        console.error('Supabase write failed:', err);
+      .then(async () => {
+        lastSaveError = null;
+        try {
+          await syncDatabaseToSupabase(snapshot);
+        } catch (err) {
+          const errObj = err instanceof Error ? err : new Error(String(err));
+          lastSaveError = errObj;
+          console.error('Supabase write failed:', errObj);
+        }
       });
   } else {
+    lastSaveError = null;
     pendingSavePromise = Promise.resolve();
   }
 }
 
 export async function flushDatabaseWrites(): Promise<void> {
   await pendingSavePromise;
+  if (lastSaveError) {
+    const err = lastSaveError;
+    lastSaveError = null;
+    throw err;
+  }
 }
 
 export function hasMasterAdmin(db: DatabaseState): boolean {
