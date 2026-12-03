@@ -18,6 +18,7 @@ import {
 import {
   enrichRental,
   flushDatabaseWrites,
+  getStorageMode,
   isDoubleYieldActive,
   loadDatabase,
   saveDatabase,
@@ -28,6 +29,7 @@ import {
 import type { UserRole } from './src/types.ts';
 
 dotenv.config();
+dotenv.config({ path: '.env.local', override: false });
 
 const rawPort = Number(process.env.PORT);
 const nginxPort = Number(process.env.NGINX_PORT);
@@ -250,7 +252,15 @@ async function startServer() {
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Nexora AI server & WebSocket engine listening on port ${PORT}`);
+    const mode = getStorageMode();
+    console.log(
+      `Nexora AI server & WebSocket engine listening on port ${PORT} [storage=${mode}]`
+    );
+    if (mode !== 'supabase-postgres') {
+      console.warn(
+        '[Persistence] Running in container-local mode because SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not configured. Accounts reset when the container restarts or scales.'
+      );
+    }
   });
 }
 

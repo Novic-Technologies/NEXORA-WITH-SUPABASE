@@ -206,6 +206,23 @@ alter table public.nexora_password_resets enable row level security;
 alter table public.nexora_support_tickets enable row level security;
 alter table public.nexora_runtime_meta enable row level security;
 
+-- Grant backend service_role full access to all Nexora tables (while RLS blocks anon/public access)
+grant usage on schema public to service_role;
+grant all privileges on table
+  public.nexora_site_config,
+  public.nexora_crypto_coins,
+  public.nexora_robots,
+  public.nexora_dispatches,
+  public.nexora_investors,
+  public.nexora_sessions,
+  public.nexora_rentals,
+  public.nexora_transactions,
+  public.nexora_notifications,
+  public.nexora_password_resets,
+  public.nexora_support_tickets,
+  public.nexora_runtime_meta
+to service_role;
+
 -- Optional public media bucket for uploaded KYC, avatars, receipts, and fleet images
 insert into storage.buckets (id, name, public)
 values ('nexora-media', 'nexora-media', true)

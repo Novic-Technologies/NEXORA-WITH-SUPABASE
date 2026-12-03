@@ -25,6 +25,8 @@ import {
   getOrCreateSupabaseSessionSecret,
   isSupabaseConfigured,
   loadDatabaseFromSupabase,
+  resetSupabaseSyncCache,
+  setSupabaseSessionSecretIfEmpty,
   syncDatabaseToSupabase,
 } from './supabaseStore.ts';
 
@@ -782,6 +784,10 @@ export async function ensureDatabaseLoaded(options?: {
             }
             const initial = readLocalSeedOrFile();
             if (initial.authSecret) {
+              const agreedSecret = await setSupabaseSessionSecretIfEmpty(initial.authSecret);
+              if (agreedSecret) {
+                initial.authSecret = agreedSecret;
+              }
               runtimeSessionSecretCache = initial.authSecret;
             }
             cachedDb = initial;
@@ -791,8 +797,11 @@ export async function ensureDatabaseLoaded(options?: {
             });
             return cachedDb;
           } catch (err) {
-            console.error('Supabase load error, falling back to local cache:', err);
-            cachedDb = readLocalSeedOrFile();
+            console.error('Supabase load error, preserving safe cache:', err);
+            resetSupabaseSyncCache();
+            if (!cachedDb) {
+              cachedDb = readLocalSeedOrFile();
+            }
             if (cachedDb.authSecret) {
               runtimeSessionSecretCache = cachedDb.authSecret;
             }

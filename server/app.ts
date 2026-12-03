@@ -62,6 +62,7 @@ import {
 } from './supabaseStore.ts';
 
 dotenv.config();
+dotenv.config({ path: '.env.local', override: false });
 
 const SESSION_COOKIE = 'nexora_session';
 
@@ -901,6 +902,7 @@ export async function initializeAppRuntime(): Promise<void> {
       }
     }
     syncEnvMasterAdmin();
+    await flushDatabaseWrites();
   })().finally(() => {
     runtimeInitPromise = null;
   });
@@ -939,9 +941,12 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     };
   }
 
-  app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     try {
       await initializeAppRuntime();
+      if (isSupabaseConfigured() && req.path !== '/health') {
+        await ensureDatabaseLoaded({ maxAgeMs: 2500 });
+      }
       next();
     } catch (err) {
       console.error('Database initialization failed:', err);

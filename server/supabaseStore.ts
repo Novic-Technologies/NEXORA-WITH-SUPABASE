@@ -30,8 +30,16 @@ let missingSchemaWarned = false;
 const rowHashCache = new Map<string, string>();
 const knownIdsByTable = new Map<string, Set<string>>();
 
+export function resetSupabaseSyncCache(): void {
+  rowHashCache.clear();
+  knownIdsByTable.clear();
+}
+
 export function getSupabaseUrl(): string {
-  return (process.env.SUPABASE_URL || '').trim();
+  return (process.env.SUPABASE_URL || '')
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
 }
 
 export function getSupabaseServiceKey(): string {
@@ -45,7 +53,7 @@ export function getSupabaseMediaBucket(): string {
 export function isSupabaseConfigured(): boolean {
   const url = getSupabaseUrl();
   const key = getSupabaseServiceKey();
-  return Boolean(url && key && /^https:\/\//i.test(url));
+  return Boolean(url && key && /^https:\/\//i.test(url) && !/^sb_publishable_/i.test(key));
 }
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
@@ -77,6 +85,17 @@ function isMissingRelationError(err: { code?: string; message?: string } | null 
     err.code === 'PGRST205' ||
     Boolean(err.message && /does not exist|Could not find the table/i.test(err.message))
   );
+}
+
+let permissionDeniedWarned = false;
+function warnIfPermissionDenied(err: { code?: string; message?: string } | null | undefined): void {
+  if (!err || permissionDeniedWarned) return;
+  if (err.code === '42501' || (err.message && /permission denied for table/i.test(err.message))) {
+    permissionDeniedWarned = true;
+    console.warn(
+      '[Supabase] Permission denied for service_role on public tables. Run the GRANT statements from supabase/schema.sql in Supabase SQL Editor.'
+    );
+  }
 }
 
 function mapInvestorRow(inv: StoredInvestor): Record<string, unknown> {
@@ -580,6 +599,7 @@ export async function loadDatabaseFromSupabase(): Promise<Partial<DatabaseState>
 
   if (allErrors.length > 0) {
     const firstErr = allErrors[0]!;
+    warnIfPermissionDenied(firstErr);
     if (isMissingRelationError(firstErr)) {
       if (!missingSchemaWarned) {
         missingSchemaWarned = true;
@@ -712,6 +732,7 @@ export async function syncDatabaseToSupabase(db: DatabaseState): Promise<void> {
     missingSchemaWarned = false;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    warnIfPermissionDenied({ message: msg });
     if (/does not exist|Could not find the table/i.test(msg)) {
       if (!missingSchemaWarned) {
         missingSchemaWarned = true;
@@ -768,6 +789,36 @@ export async function deleteSupabaseSessionsByHashes(tokenHashes: string[]): Pro
     await client.from('nexora_sessions').delete().in('token_hash', tokenHashes);
   } catch {
     // Ignore transient delete errors
+  }
+}
+
+export async function setSupabaseSessionSecretIfEmpty(secret: string): Promise<string | null> {
+  const client = getSupabaseAdminClient();
+  const normalized = secret.trim();
+  if (!client || normalized.length < 32) return null;
+
+  try {
+    const { data, error } = await client
+      .from('nexora_runtime_meta')
+      .select('session_secret')
+      .eq('id', 'primary')
+      .maybeSingle();
+    if (error) return null;
+    if (data?.session_secret && typeof data.session_secret === 'string') {
+      return data.session_secret;
+    }
+
+    const { error: upsertErr } = await client.from('nexora_runtime_meta').upsert(
+      {
+        id: 'primary',
+        session_secret: normalized,
+      },
+      { onConflict: 'id' }
+    );
+    if (upsertErr) return null;
+    return normalized;
+  } catch {
+    return null;
   }
 }
 
