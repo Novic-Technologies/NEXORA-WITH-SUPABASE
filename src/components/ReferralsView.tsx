@@ -151,6 +151,12 @@ export function ReferralsView({
               </button>
             </div>
 
+            <div className="rounded-lg bg-black/25 border border-white/10 px-2.5 py-1.5">
+              <p dir="ltr" className="font-mono text-[10.5px] text-[#CBD5E1] truncate select-all">
+                {inviteLink}
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

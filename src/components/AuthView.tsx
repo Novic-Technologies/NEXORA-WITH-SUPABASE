@@ -630,7 +630,7 @@ export function AuthView({
                     </div>
                   </div>
 
-                  <div className={editingReferralCode ? 'grid grid-cols-2 gap-2.5' : ''}>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label
                         htmlFor="app-type"
@@ -654,28 +654,37 @@ export function AuthView({
                       </select>
                     </div>
 
-                    {editingReferralCode && (
-                      <div>
-                        <label
-                          htmlFor="app-ref"
-                          className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1.5"
-                        >
-                          {t.auth.inviteCodeOptional}
-                        </label>
-                        <div className="relative">
-                          <Gift className="w-3.5 h-3.5 text-[#9CA3AF] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            id="app-ref"
-                            type="text"
-                            dir="ltr"
-                            value={referralCode}
-                            onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                            placeholder="NX-..."
-                            className="w-full h-11 ps-8 pe-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] font-mono text-xs uppercase text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                          />
-                        </div>
+                    <div>
+                      <label
+                        htmlFor="app-ref"
+                        className="block text-[11px] font-semibold text-[#374151] dark:text-[#CBD5E1] mb-1.5"
+                      >
+                        {t.auth.inviteCodeOptional}
+                      </label>
+                      <div className="relative">
+                        <Gift
+                          className={`w-3.5 h-3.5 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                            refLookup?.valid
+                              ? 'text-[#059669] dark:text-[#34D399]'
+                              : 'text-[#9CA3AF]'
+                          }`}
+                        />
+                        <input
+                          id="app-ref"
+                          type="text"
+                          dir="ltr"
+                          readOnly={Boolean(normalizedInitialRef && !editingReferralCode)}
+                          value={referralCode}
+                          onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                          placeholder="NX-..."
+                          className={`w-full h-11 ps-8 pe-2.5 rounded-xl border font-mono text-xs uppercase focus:outline-none focus:ring-2 focus:ring-[#2563EB] ${
+                            normalizedInitialRef && !editingReferralCode
+                              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-[#065F46] dark:text-emerald-200 font-semibold'
+                              : 'border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#111827] dark:text-[#F8FAFC] placeholder:text-[#9CA3AF]'
+                          }`}
+                        />
                       </div>
-                    )}
+                    </div>
                   </div>
 
                   {editingReferralCode && cleanRefCode && (

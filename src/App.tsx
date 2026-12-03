@@ -116,6 +116,12 @@ function readInitialReferralCode(): string {
     if (paramCode) return paramCode;
     const pathMatch = /^\/ref\/([A-Za-z0-9_-]+)/i.exec(window.location.pathname);
     if (pathMatch?.[1]) return pathMatch[1].trim().toUpperCase();
+    const hashStr = window.location.hash.replace(/^#/, '');
+    if (hashStr) {
+      const hashParams = new URLSearchParams(hashStr.includes('?') ? hashStr.split('?')[1] : hashStr);
+      const hashCode = (hashParams.get('ref') || hashParams.get('referral') || '').trim().toUpperCase();
+      if (hashCode) return hashCode;
+    }
   } catch {
     // Ignore URL parse errors
   }
@@ -139,6 +145,10 @@ function clearReferralFromUrl(): void {
       url.pathname = '/';
       changed = true;
     }
+    if (url.hash && /ref(erral)?=/i.test(url.hash)) {
+      url.hash = '';
+      changed = true;
+    }
     if (changed) {
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
@@ -152,6 +162,7 @@ export default function App() {
   const { t, fmt, localizeSiteConfig, translateServerMessage } = useI18n();
 
   const [initialRefCode, setInitialRefCode] = useState<string>(() => readInitialReferralCode());
+  const openedWithReferralRef = useRef<boolean>(Boolean(readInitialReferralCode()));
 
   const [screen, setScreen] = useState<AppScreen>(() =>
     readInitialReferralCode() ? 'auth' : readSavedScreen()
@@ -521,7 +532,9 @@ export default function App() {
       setReferralSummary(null);
       setSupportTickets([]);
       setAdminData(null);
-      setAuthInitialMode('signin');
+      if (!openedWithReferralRef.current) {
+        setAuthInitialMode('signin');
+      }
       setScreen((curr) => {
         if (curr !== 'auth' && curr !== 'home' && curr !== 'rent' && curr !== 'news') {
           setPendingScreen(curr);
@@ -570,12 +583,17 @@ export default function App() {
         investorRef.current = res.investor;
         setInvestor(res.investor);
         setAuthChecking(false);
-        clearReferralFromUrl();
+
         const isStaffUser =
           res.investor.role === 'master_admin' ||
           res.investor.role === 'admin' ||
           res.investor.role === 'moderator';
-        setScreen((curr) => (curr === 'auth' ? (isStaffUser ? 'admin' : 'mine') : curr));
+
+        if (!openedWithReferralRef.current) {
+          clearReferralFromUrl();
+          setScreen((curr) => (curr === 'auth' ? (isStaffUser ? 'admin' : 'mine') : curr));
+        }
+
         void loadWorkspaceData();
         if (isStaffUser) {
           fetchAdminOverview()
@@ -587,11 +605,13 @@ export default function App() {
         if (unmountedRef.current) return;
         if (!investorRef.current) {
           setInvestor(null);
-          setScreen((curr) =>
-            curr === 'home' || curr === 'rent' || curr === 'news' || curr === 'auth'
-              ? curr
-              : 'home'
-          );
+          if (!openedWithReferralRef.current) {
+            setScreen((curr) =>
+              curr === 'home' || curr === 'rent' || curr === 'news' || curr === 'auth'
+                ? curr
+                : 'home'
+            );
+          }
         }
         setAuthChecking(false);
       });
@@ -703,9 +723,17 @@ export default function App() {
   };
 
   const handleAuthenticated = async (loggedInInvestor: InvestorProfile) => {
+    openedWithReferralRef.current = false;
     investorRef.current = loggedInInvestor;
     setInvestor(loggedInInvestor);
     setAuthSessionContext(loggedInInvestor);
+    setRentals([]);
+    setTransactions([]);
+    setNotifications([]);
+    setUnreadNotifications(0);
+    setReferralSummary(null);
+    setSupportTickets([]);
+    setAdminData(null);
     connectWebSocket();
 
     await loadWorkspaceData();
@@ -725,7 +753,10 @@ export default function App() {
         .catch(() => {});
     }
 
-    const target = pendingScreen ?? (isStaff ? 'admin' : 'mine');
+    let target = pendingScreen ?? (isStaff ? 'admin' : 'mine');
+    if (target === 'admin' && !isStaff) {
+      target = 'mine';
+    }
     setPendingScreen(null);
     setInitialRefCode('');
     clearReferralFromUrl();
@@ -888,6 +919,7 @@ export default function App() {
                           : undefined
               }
               onBack={() => {
+                openedWithReferralRef.current = false;
                 setPendingScreen(null);
                 setInitialRefCode('');
                 clearReferralFromUrl();
