@@ -328,13 +328,23 @@ export default function App() {
       window.clearTimeout(wsReconnectTimerRef.current);
       wsReconnectTimerRef.current = null;
     }
+
+    const token = getAuthToken();
     if (wsRef.current) {
+      if (wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify(token ? { type: 'auth', token } : { type: 'logout' })
+        );
+        return;
+      }
+      if (wsRef.current.readyState === WebSocket.CONNECTING) {
+        return;
+      }
       wsRef.current.close();
       wsRef.current = null;
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const token = getAuthToken();
     const qs = token ? `?token=${encodeURIComponent(token)}` : '';
     const ws = new WebSocket(`${protocol}//${window.location.host}/ws${qs}`);
     wsRef.current = ws;
@@ -463,6 +473,10 @@ export default function App() {
     ws.onopen = () => {
       wsOpenedRef.current = true;
       wsFailCountRef.current = 0;
+      const latestToken = getAuthToken();
+      if (latestToken && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'auth', token: latestToken }));
+      }
     };
 
     ws.onclose = () => {
@@ -720,6 +734,8 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    investorRef.current = null;
+    setAuthSessionContext(null);
     await logoutInvestor().catch(() => {});
     setInvestor(null);
     setRentals([]);

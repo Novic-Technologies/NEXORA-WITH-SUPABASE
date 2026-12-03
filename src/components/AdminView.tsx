@@ -196,8 +196,8 @@ export function AdminView({
   const [rTagline, setRTagline] = useState('');
   const [rDesc, setRDesc] = useState('');
   const [rPrice, setRPrice] = useState('1500');
-  const [rRate, setRRate] = useState('1.60');
-  const [rCycle, setRCycle] = useState('45');
+  const [rRate, setRRate] = useState('1.10');
+  const [rCycle, setRCycle] = useState('40');
   const [rTotalUnits, setRTotalUnits] = useState('10');
   const [rAvailUnits, setRAvailUnits] = useState('10');
   const [rRefBonus, setRRefBonus] = useState('82.5');

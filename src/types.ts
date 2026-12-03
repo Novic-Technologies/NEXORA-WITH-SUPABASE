@@ -258,6 +258,7 @@ export interface SiteConfig {
   withdrawProcessingDays: number;
   minWithdrawUsd: number;
   footerNotice: string;
+  catalogPricingVersion?: number;
   howItWorksSteps: HowItWorksStep[];
 }
 

@@ -552,16 +552,16 @@ export async function loadDatabaseFromSupabase(): Promise<Partial<DatabaseState>
     ticketsRes,
   ] = await Promise.all([
     client.from('nexora_site_config').select('*').eq('id', 'primary').maybeSingle(),
-    client.from('nexora_crypto_coins').select('*'),
-    client.from('nexora_robots').select('*'),
-    client.from('nexora_dispatches').select('*'),
-    client.from('nexora_investors').select('*'),
-    client.from('nexora_sessions').select('*'),
-    client.from('nexora_rentals').select('*'),
-    client.from('nexora_transactions').select('*'),
-    client.from('nexora_notifications').select('*'),
-    client.from('nexora_password_resets').select('*'),
-    client.from('nexora_support_tickets').select('*'),
+    client.from('nexora_crypto_coins').select('*').limit(200),
+    client.from('nexora_robots').select('*').limit(5000),
+    client.from('nexora_dispatches').select('*').limit(2000),
+    client.from('nexora_investors').select('*').limit(5000),
+    client.from('nexora_sessions').select('*').limit(5000),
+    client.from('nexora_rentals').select('*').limit(5000),
+    client.from('nexora_transactions').select('*').limit(5000),
+    client.from('nexora_notifications').select('*').limit(5000),
+    client.from('nexora_password_resets').select('*').limit(5000),
+    client.from('nexora_support_tickets').select('*').limit(5000),
   ]);
 
   const allErrors = [
@@ -722,6 +722,52 @@ export async function syncDatabaseToSupabase(db: DatabaseState): Promise<void> {
       return;
     }
     throw err;
+  }
+}
+
+export async function findSupabaseSessionByTokenHash(
+  tokenHash: string
+): Promise<StoredSession | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !tokenHash) return null;
+  try {
+    const { data, error } = await client
+      .from('nexora_sessions')
+      .select('*')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+    if (error || !data) return null;
+    return unmapSessionRow(data as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function findSupabaseInvestorById(
+  investorId: string
+): Promise<StoredInvestor | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !investorId) return null;
+  try {
+    const { data, error } = await client
+      .from('nexora_investors')
+      .select('*')
+      .eq('id', investorId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return unmapInvestorRow(data as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteSupabaseSessionsByHashes(tokenHashes: string[]): Promise<void> {
+  const client = getSupabaseAdminClient();
+  if (!client || tokenHashes.length === 0) return;
+  try {
+    await client.from('nexora_sessions').delete().in('token_hash', tokenHashes);
+  } catch {
+    // Ignore transient delete errors
   }
 }
 

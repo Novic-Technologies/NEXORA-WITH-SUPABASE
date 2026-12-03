@@ -113,7 +113,6 @@ async function apiRequest<T>(
   }
   if (inMemoryAuthToken) {
     headers.set('X-Nexora-Token', inMemoryAuthToken);
-    headers.set('Authorization', `Bearer ${inMemoryAuthToken}`);
   }
 
   const response = await fetch(path, {
@@ -139,9 +138,17 @@ async function apiRequest<T>(
         throw new ApiError(errMsg, response.status);
       }
 
+      if (!retried && hadToken && inMemoryAuthToken) {
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
+        if (authTokenEpoch === requestEpoch && inMemoryAuthToken) {
+          return apiRequest<T>(path, init, true);
+        }
+      }
+
       if (authTokenEpoch === requestEpoch) {
+        const hadActiveSession = hadToken || Boolean(activeAuthEmail);
         setAuthToken(null);
-        if (cleanPath !== '/api/auth/me' && hadToken) {
+        if (hadActiveSession) {
           unauthorizedHandler?.(errMsg);
         }
       }
@@ -270,14 +277,18 @@ export function requestPasswordReset(payload: {
   );
 }
 
-export function changePassword(payload: {
+export async function changePassword(payload: {
   currentPassword: string;
   newPassword: string;
-}): Promise<{ ok: boolean }> {
-  return apiRequest<{ ok: boolean }>('/api/auth/change-password', {
+}): Promise<{ ok: boolean; token?: string }> {
+  const res = await apiRequest<{ ok: boolean; token?: string }>('/api/auth/change-password', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  if (res.token) {
+    setAuthToken(res.token, { bumpEpoch: false });
+  }
+  return res;
 }
 
 export async function logoutInvestor(): Promise<void> {

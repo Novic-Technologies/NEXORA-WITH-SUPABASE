@@ -41,6 +41,11 @@ export interface StoredSession {
   expiresAt: number;
 }
 
+export interface RevokedTokenRecord {
+  hash: string;
+  exp: number;
+}
+
 export interface DatabaseState {
   investors: StoredInvestor[];
   robots: RobotMachine[];
@@ -53,6 +58,9 @@ export interface DatabaseState {
   cryptoCoins: BinanceCoinConfig[];
   siteConfig: SiteConfig;
   sessions?: StoredSession[];
+  authSecret?: string;
+  revokedTokens?: RevokedTokenRecord[];
+  userSessionInvalidBefore?: Record<string, number>;
 }
 
 const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -87,6 +95,9 @@ const PERMANENT_OPS_PASSWORD_SALT = 'f190ed39ab26b66c63c9d93138949edb';
 let cachedDb: DatabaseState | null = null;
 let pendingSavePromise: Promise<void> = Promise.resolve();
 let runtimeSessionSecretCache: string | null = null;
+let lastSupabaseLoadAt = 0;
+let inFlightSupabaseLoad: Promise<DatabaseState> | null = null;
+let lastLocalFileMtimeMs = 0;
 
 export interface FirebaseAppletConfig {
   projectId?: string;
@@ -150,6 +161,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   withdrawProcessingDays: 2,
   minWithdrawUsd: 50,
   footerNotice: '© 2026 Nexora AI Robotics',
+  catalogPricingVersion: 2,
   howItWorksSteps: [
     {
       title: '01. Invest across any of the 114 unique fleet units',
@@ -167,6 +179,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
 };
 
 const SEEDED_ROBOTS: RobotMachine[] = build114UniqueFleetUnits(5.5);
+const SEEDED_ROBOTS_BY_ID = new Map(SEEDED_ROBOTS.map((r) => [r.id, r]));
 
 const LEGACY_18_IDS = new Set([
   'nx-atlas-m4',
@@ -460,6 +473,9 @@ function createSeedDatabase(): DatabaseState {
     cryptoCoins: structuredClone(BINANCE_COINS),
     siteConfig: structuredClone(DEFAULT_SITE_CONFIG),
     sessions: [],
+    authSecret: crypto.randomBytes(32).toString('hex'),
+    revokedTokens: [],
+    userSessionInvalidBefore: {},
   };
 }
 
@@ -472,6 +488,11 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
 
   let robots: RobotMachine[] =
     Array.isArray(parsed.robots) && parsed.robots.length > 0 ? [...parsed.robots] : [];
+
+  const siteNorm = normalizeSiteConfig(parsed.siteConfig);
+  if (siteNorm.migrated) {
+    needsSave = true;
+  }
 
   // Upgrade legacy 18-model or 333-recycled catalog into the 114 unique 1:1 robotic fleet units
   const hasLegacyUnits =
@@ -487,6 +508,23 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
         !seededIds.has(r.id)
     );
     robots = [...customAdminRobots, ...structuredClone(SEEDED_ROBOTS)];
+    siteNorm.config.catalogPricingVersion = 2;
+    needsSave = true;
+  } else if ((parsed.siteConfig?.catalogPricingVersion ?? 1) < 2) {
+    const refPct = siteNorm.config.referralRewardRatePct ?? 5.5;
+    robots = robots.map((robot) => {
+      const seed = SEEDED_ROBOTS_BY_ID.get(robot.id);
+      if (!seed) return robot;
+      return {
+        ...robot,
+        rentalPrice: seed.rentalPrice,
+        dailyReturnRate: seed.dailyReturnRate,
+        cycleDays: seed.cycleDays,
+        referralBonusUsd: Number(((seed.rentalPrice * refPct) / 100).toFixed(2)),
+        specs: structuredClone(seed.specs),
+      };
+    });
+    siteNorm.config.catalogPricingVersion = 2;
     needsSave = true;
   }
 
@@ -530,11 +568,6 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
           return d;
         })
       : structuredClone(SEEDED_DISPATCHES);
-
-  const siteNorm = normalizeSiteConfig(parsed.siteConfig);
-  if (siteNorm.migrated) {
-    needsSave = true;
-  }
 
   const investors = Array.isArray(parsed.investors)
     ? parsed.investors.map((inv) => normalizeInvestorRecord(inv, usedCodes))
@@ -594,6 +627,40 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     needsSave = true;
   }
 
+  const rawRevoked = Array.isArray(parsed.revokedTokens) ? parsed.revokedTokens : [];
+  const revokedTokens: RevokedTokenRecord[] = rawRevoked.filter(
+    (r): r is RevokedTokenRecord =>
+      Boolean(r) &&
+      typeof r.hash === 'string' &&
+      r.hash.length > 0 &&
+      typeof r.exp === 'number' &&
+      Number.isFinite(r.exp) &&
+      r.exp > nowMs
+  );
+  if (revokedTokens.length !== rawRevoked.length) {
+    needsSave = true;
+  }
+
+  const userSessionInvalidBefore: Record<string, number> = {};
+  if (
+    parsed.userSessionInvalidBefore &&
+    typeof parsed.userSessionInvalidBefore === 'object'
+  ) {
+    for (const [k, v] of Object.entries(parsed.userSessionInvalidBefore)) {
+      if (typeof k === 'string' && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        userSessionInvalidBefore[k] = v;
+      }
+    }
+  }
+
+  const authSecret =
+    typeof parsed.authSecret === 'string' && parsed.authSecret.trim().length >= 32
+      ? parsed.authSecret.trim()
+      : crypto.randomBytes(32).toString('hex');
+  if (authSecret !== parsed.authSecret) {
+    needsSave = true;
+  }
+
   const db: DatabaseState = {
     investors,
     robots,
@@ -608,9 +675,20 @@ export function normalizeLoadedState(parsed: Partial<DatabaseState>): {
     cryptoCoins: existingCoins,
     siteConfig: siteNorm.config,
     sessions,
+    authSecret,
+    revokedTokens,
+    userSessionInvalidBefore,
   };
 
   return { db, needsSave };
+}
+
+function readFileMtimeMs(): number {
+  try {
+    return fs.statSync(DB_FILE).mtimeMs;
+  } catch {
+    return 0;
+  }
 }
 
 function readLocalSeedOrFile(): DatabaseState {
@@ -627,6 +705,7 @@ function readLocalSeedOrFile(): DatabaseState {
   if (!fs.existsSync(DB_FILE)) {
     const initial = createSeedDatabase();
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+    lastLocalFileMtimeMs = readFileMtimeMs();
     return initial;
   }
   try {
@@ -638,44 +717,97 @@ function readLocalSeedOrFile(): DatabaseState {
       fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
       fs.renameSync(tmpFile, DB_FILE);
     }
+    lastLocalFileMtimeMs = readFileMtimeMs();
     return db;
   } catch {
     const initial = createSeedDatabase();
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+    lastLocalFileMtimeMs = readFileMtimeMs();
     return initial;
   }
 }
 
+export function refreshLocalDatabaseFromDisk(force = false): DatabaseState {
+  const currentMtime = readFileMtimeMs();
+  if (!cachedDb || force || (currentMtime > 0 && currentMtime > lastLocalFileMtimeMs)) {
+    cachedDb = readLocalSeedOrFile();
+  }
+  return cachedDb;
+}
+
 export async function ensureDatabaseLoaded(options?: {
   forceRefresh?: boolean;
+  maxAgeMs?: number;
 }): Promise<DatabaseState> {
   await pendingSavePromise.catch(() => {});
-  if (!cachedDb || options?.forceRefresh) {
-    if (isSupabaseConfigured()) {
-      try {
-        const remote = await loadDatabaseFromSupabase();
-        if (remote) {
-          const { db, needsSave } = normalizeLoadedState(remote);
-          cachedDb = db;
-          writeLocalDatabaseFile(JSON.stringify(db, null, 2));
-          if (needsSave) {
-            await syncDatabaseToSupabase(db).catch((err) => {
-              console.error('Supabase initial sync error:', err);
+
+  const supabaseEnabled = isSupabaseConfigured();
+  const maxAgeExceeded =
+    supabaseEnabled &&
+    typeof options?.maxAgeMs === 'number' &&
+    Date.now() - lastSupabaseLoadAt > options.maxAgeMs;
+
+  if (!cachedDb || options?.forceRefresh || maxAgeExceeded) {
+    if (supabaseEnabled) {
+      if (!inFlightSupabaseLoad) {
+        inFlightSupabaseLoad = (async () => {
+          try {
+            await pendingSavePromise.catch(() => {});
+            const remote = await loadDatabaseFromSupabase();
+            if (remote) {
+              const sharedSecret =
+                runtimeSessionSecretCache ||
+                cachedDb?.authSecret ||
+                (await getOrCreateSupabaseSessionSecret()) ||
+                undefined;
+              const { db, needsSave } = normalizeLoadedState({
+                ...remote,
+                authSecret: remote.authSecret || sharedSecret,
+                revokedTokens: remote.revokedTokens ?? cachedDb?.revokedTokens,
+                userSessionInvalidBefore:
+                  remote.userSessionInvalidBefore ?? cachedDb?.userSessionInvalidBefore,
+              });
+              if (db.authSecret) {
+                runtimeSessionSecretCache = db.authSecret;
+              }
+              cachedDb = db;
+              lastSupabaseLoadAt = Date.now();
+              writeLocalDatabaseFile(JSON.stringify(db, null, 2));
+              if (needsSave) {
+                await syncDatabaseToSupabase(structuredClone(db)).catch((err) => {
+                  console.error('Supabase initial sync error:', err);
+                });
+              }
+              return cachedDb;
+            }
+            const initial = readLocalSeedOrFile();
+            if (initial.authSecret) {
+              runtimeSessionSecretCache = initial.authSecret;
+            }
+            cachedDb = initial;
+            lastSupabaseLoadAt = Date.now();
+            await syncDatabaseToSupabase(structuredClone(initial)).catch((err) => {
+              console.error('Supabase seed sync error:', err);
             });
+            return cachedDb;
+          } catch (err) {
+            console.error('Supabase load error, falling back to local cache:', err);
+            cachedDb = readLocalSeedOrFile();
+            if (cachedDb.authSecret) {
+              runtimeSessionSecretCache = cachedDb.authSecret;
+            }
+            return cachedDb;
+          } finally {
+            inFlightSupabaseLoad = null;
           }
-          return cachedDb;
-        }
-        const initial = readLocalSeedOrFile();
-        cachedDb = initial;
-        await syncDatabaseToSupabase(initial).catch((err) => {
-          console.error('Supabase seed sync error:', err);
-        });
-        return cachedDb;
-      } catch (err) {
-        console.error('Supabase load error, falling back to local cache:', err);
+        })();
       }
+      return inFlightSupabaseLoad;
     }
     cachedDb = readLocalSeedOrFile();
+    if (cachedDb.authSecret) {
+      runtimeSessionSecretCache = cachedDb.authSecret;
+    }
   }
   return cachedDb;
 }
@@ -685,10 +817,19 @@ export function getSessionSecretSync(): string {
   if (envSecret) {
     return envSecret;
   }
-  if (!runtimeSessionSecretCache) {
-    runtimeSessionSecretCache = crypto.randomBytes(32).toString('hex');
+  if (runtimeSessionSecretCache) {
+    return runtimeSessionSecretCache;
   }
-  return runtimeSessionSecretCache;
+  const db = cachedDb ?? loadDatabase();
+  if (typeof db.authSecret === 'string' && db.authSecret.trim().length >= 32) {
+    runtimeSessionSecretCache = db.authSecret.trim();
+    return runtimeSessionSecretCache;
+  }
+  const generated = crypto.randomBytes(32).toString('hex');
+  db.authSecret = generated;
+  runtimeSessionSecretCache = generated;
+  writeLocalDatabaseFile(JSON.stringify(db, null, 2));
+  return generated;
 }
 
 export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
@@ -700,9 +841,14 @@ export async function getOrCreateRuntimeSessionSecret(): Promise<string> {
     const remoteSecret = await getOrCreateSupabaseSessionSecret();
     if (remoteSecret) {
       runtimeSessionSecretCache = remoteSecret;
+      if (cachedDb && cachedDb.authSecret !== remoteSecret) {
+        cachedDb.authSecret = remoteSecret;
+        writeLocalDatabaseFile(JSON.stringify(cachedDb, null, 2));
+      }
       return remoteSecret;
     }
   }
+  await ensureDatabaseLoaded().catch(() => {});
   return getSessionSecretSync();
 }
 
@@ -722,6 +868,7 @@ function writeLocalDatabaseFile(serialized: string): void {
     const tmpFile = `${DB_FILE}.tmp`;
     fs.writeFileSync(tmpFile, serialized, 'utf-8');
     fs.renameSync(tmpFile, DB_FILE);
+    lastLocalFileMtimeMs = readFileMtimeMs();
   } catch {
     // Ignore local cache write errors in readonly/ephemeral runtimes when Supabase is active
   }
@@ -732,7 +879,8 @@ export function saveDatabase(db: DatabaseState): void {
   const serializedPretty = JSON.stringify(db, null, 2);
   writeLocalDatabaseFile(serializedPretty);
   if (isSupabaseConfigured()) {
-    const snapshot = db;
+    const snapshot = structuredClone(db);
+    lastSupabaseLoadAt = Date.now();
     pendingSavePromise = pendingSavePromise
       .catch(() => {})
       .then(() => syncDatabaseToSupabase(snapshot))

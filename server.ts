@@ -155,6 +155,9 @@ async function startServer() {
               meta.role = user.role;
             }
           }
+        } else if (msg.type === 'logout') {
+          meta.userId = undefined;
+          meta.role = undefined;
         }
       } catch {
         // Ignore invalid client messages
@@ -241,6 +244,8 @@ async function startServer() {
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
+    } else {
+      socket.destroy();
     }
   });
 

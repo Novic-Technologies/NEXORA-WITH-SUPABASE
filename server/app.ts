@@ -47,12 +47,19 @@ import {
   isDoubleYieldActive,
   loadDatabase,
   normalizeLoadedState,
+  refreshLocalDatabaseFromDisk,
   sanitizeInvestor,
   saveDatabase,
   syncRentalMultiplier,
   verifyPassword,
 } from './store.ts';
 import type { DatabaseState, StoredInvestor } from './store.ts';
+import {
+  deleteSupabaseSessionsByHashes,
+  findSupabaseInvestorById,
+  findSupabaseSessionByTokenHash,
+  isSupabaseConfigured,
+} from './supabaseStore.ts';
 
 dotenv.config();
 
@@ -354,13 +361,14 @@ function hashSessionToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function signSessionToken(investorId: string): string {
+function signSessionToken(investorId: string, issuedAtMs?: number): string {
+  const now = issuedAtMs ?? Date.now();
   const payload = Buffer.from(
     JSON.stringify({
       sub: investorId,
       jti: crypto.randomBytes(12).toString('hex'),
-      iat: Date.now(),
-      exp: Date.now() + SESSION_TTL_MS,
+      iat: now,
+      exp: now + SESSION_TTL_MS,
     })
   ).toString('base64url');
   const signature = crypto
@@ -371,8 +379,9 @@ function signSessionToken(investorId: string): string {
 }
 
 function issueSessionToken(db: DatabaseState, investorId: string): string {
-  const token = signSessionToken(investorId);
-  const now = Date.now();
+  const minIat = (db.userSessionInvalidBefore?.[investorId] ?? 0) + 1;
+  const now = Math.max(Date.now(), minIat);
+  const token = signSessionToken(investorId, now);
   const expiresAt = now + SESSION_TTL_MS;
   const activeSessions = (db.sessions ?? []).filter((s) => s.expiresAt > now);
   const userSessions = activeSessions.filter((s) => s.investorId === investorId);
@@ -390,21 +399,55 @@ function issueSessionToken(db: DatabaseState, investorId: string): string {
   return token;
 }
 
+function isTokenHashRevoked(db: DatabaseState, tokenHash: string, now = Date.now()): boolean {
+  return Boolean(db.revokedTokens?.some((r) => r.hash === tokenHash && r.exp > now));
+}
+
 function revokeSessionByToken(db: DatabaseState, token: string): boolean {
-  if (!token || !db.sessions?.length) return false;
+  if (!token) return false;
+  const now = Date.now();
   const targetHash = hashSessionToken(token);
-  const next = db.sessions.filter((s) => s.tokenHash !== targetHash);
-  if (next.length !== db.sessions.length) {
-    db.sessions = next;
-    saveDatabase(db);
-    return true;
+  const meta = verifySessionTokenWithMeta(token);
+  const exp = meta?.exp ?? now + SESSION_TTL_MS;
+
+  const nextRevoked = (db.revokedTokens ?? []).filter(
+    (r) => r.exp > now && r.hash !== targetHash
+  );
+  nextRevoked.push({ hash: targetHash, exp });
+  db.revokedTokens = nextRevoked;
+
+  if (isSupabaseConfigured()) {
+    void deleteSupabaseSessionsByHashes([targetHash]);
   }
-  return false;
+  const prevLen = db.sessions?.length ?? 0;
+  if (db.sessions?.length) {
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== targetHash);
+  }
+  saveDatabase(db);
+  return (db.sessions?.length ?? 0) !== prevLen || true;
 }
 
 function revokeUserSessions(db: DatabaseState, investorId: string, keepToken?: string): void {
-  if (!db.sessions?.length) return;
+  const now = Date.now();
+  db.userSessionInvalidBefore = db.userSessionInvalidBefore ?? {};
   const keepHash = keepToken ? hashSessionToken(keepToken) : null;
+  if (keepToken) {
+    const keepMeta = verifySessionTokenWithMeta(keepToken);
+    db.userSessionInvalidBefore[investorId] = Math.max(
+      db.userSessionInvalidBefore[investorId] ?? 0,
+      (keepMeta?.iat ?? now) - 1
+    );
+  } else {
+    db.userSessionInvalidBefore[investorId] = now;
+  }
+
+  if (!db.sessions?.length) return;
+  const removedHashes = db.sessions
+    .filter((s) => s.investorId === investorId && (keepHash === null || s.tokenHash !== keepHash))
+    .map((s) => s.tokenHash);
+  if (removedHashes.length > 0 && isSupabaseConfigured()) {
+    void deleteSupabaseSessionsByHashes(removedHashes);
+  }
   db.sessions = db.sessions.filter(
     (s) => s.investorId !== investorId || (keepHash !== null && s.tokenHash === keepHash)
   );
@@ -412,7 +455,7 @@ function revokeUserSessions(db: DatabaseState, investorId: string, keepToken?: s
 
 export function verifySessionTokenWithMeta(
   token: string
-): { investorId: string; exp: number } | null {
+): { investorId: string; iat: number; exp: number } | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, signature] = parts;
@@ -428,12 +471,14 @@ export function verifySessionTokenWithMeta(
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
       sub?: string;
+      iat?: number;
       exp?: number;
     };
-    if (!parsed.sub || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+    if (!parsed.sub || typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) {
       return null;
     }
-    return { investorId: parsed.sub, exp: parsed.exp };
+    const iat = typeof parsed.iat === 'number' && Number.isFinite(parsed.iat) ? parsed.iat : 0;
+    return { investorId: parsed.sub, iat, exp: parsed.exp };
   } catch {
     return null;
   }
@@ -444,16 +489,42 @@ function verifySessionAgainstDb(
   token: string
 ): { investorId: string; exp: number } | null {
   if (!token) return null;
+  const now = Date.now();
   const tokenHash = hashSessionToken(token);
-  const stored = db.sessions?.find((s) => s.tokenHash === tokenHash);
-  if (!stored || stored.expiresAt <= Date.now()) {
+  if (isTokenHashRevoked(db, tokenHash, now)) {
     return null;
   }
-  return { investorId: stored.investorId, exp: stored.expiresAt };
+
+  const meta = verifySessionTokenWithMeta(token);
+  const stored = db.sessions?.find((s) => s.tokenHash === tokenHash);
+  if (stored) {
+    if (stored.expiresAt <= now) {
+      return null;
+    }
+    const invalidBefore = db.userSessionInvalidBefore?.[stored.investorId] ?? 0;
+    if (meta && meta.iat <= invalidBefore) {
+      return null;
+    }
+    return { investorId: stored.investorId, exp: stored.expiresAt };
+  }
+
+  // Stateless HMAC fallback for multi-instance / restart / parallel-write resilience
+  if (!meta) {
+    return null;
+  }
+  const invalidBefore = db.userSessionInvalidBefore?.[meta.investorId] ?? 0;
+  if (meta.iat <= invalidBefore) {
+    return null;
+  }
+  const investorExists = db.investors.some((inv) => inv.id === meta.investorId);
+  if (!investorExists) {
+    return null;
+  }
+  return { investorId: meta.investorId, exp: meta.exp };
 }
 
 export function verifySessionToken(token: string): string | null {
-  const db = loadDatabase();
+  const db = isSupabaseConfigured() ? loadDatabase() : refreshLocalDatabaseFromDisk();
   return verifySessionAgainstDb(db, token)?.investorId ?? null;
 }
 
@@ -609,6 +680,67 @@ function syncEnvMasterAdmin(): void {
   }
 }
 
+async function resolveAuthenticatedSession(token: string): Promise<{
+  db: DatabaseState;
+  verifiedToken: { investorId: string; exp: number } | null;
+  found?: StoredInvestor;
+}> {
+  let db = loadDatabase();
+  let verifiedToken = verifySessionAgainstDb(db, token);
+  let found = verifiedToken
+    ? db.investors.find((inv) => inv.id === verifiedToken!.investorId)
+    : undefined;
+
+  if (verifiedToken && found) {
+    return { db, verifiedToken, found };
+  }
+
+  // Cache miss: refresh from Supabase or local disk in case another instance/worker wrote the session or investor
+  if (isSupabaseConfigured()) {
+    const tokenHash = hashSessionToken(token);
+    const meta = verifySessionTokenWithMeta(token);
+    const remoteSession = await findSupabaseSessionByTokenHash(tokenHash);
+    if ((remoteSession && remoteSession.expiresAt > Date.now()) || meta) {
+      db = await ensureDatabaseLoaded({ forceRefresh: true });
+      verifiedToken = verifySessionAgainstDb(db, token);
+      if (
+        !verifiedToken &&
+        remoteSession &&
+        remoteSession.expiresAt > Date.now() &&
+        !isTokenHashRevoked(db, tokenHash)
+      ) {
+        db.sessions = [...(db.sessions ?? []), remoteSession];
+        verifiedToken = { investorId: remoteSession.investorId, exp: remoteSession.expiresAt };
+      }
+      found = verifiedToken
+        ? db.investors.find((inv) => inv.id === verifiedToken!.investorId)
+        : undefined;
+      if (!found && verifiedToken) {
+        const remoteInvestor = await findSupabaseInvestorById(verifiedToken.investorId);
+        if (remoteInvestor) {
+          db.investors.push(remoteInvestor);
+          found = remoteInvestor;
+        }
+      }
+      return { db, verifiedToken, found };
+    }
+    // Fallback if Supabase tables aren't initialized yet and session was written to local disk
+    db = refreshLocalDatabaseFromDisk(true);
+    verifiedToken = verifySessionAgainstDb(db, token);
+    found = verifiedToken
+      ? db.investors.find((inv) => inv.id === verifiedToken!.investorId)
+      : undefined;
+    return { db, verifiedToken, found };
+  }
+
+  db = refreshLocalDatabaseFromDisk(true);
+  verifiedToken = verifySessionAgainstDb(db, token);
+  found = verifiedToken
+    ? db.investors.find((inv) => inv.id === verifiedToken!.investorId)
+    : undefined;
+  return { db, verifiedToken, found };
+}
+
 async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
@@ -636,21 +768,23 @@ async function requireAuth(
       }
     }
 
-    const db = loadDatabase();
-    const verifiedToken = token ? verifySessionAgainstDb(db, token) : null;
-    const found = verifiedToken
-      ? db.investors.find((inv) => inv.id === verifiedToken.investorId)
-      : undefined;
+    if (!token) {
+      if (viaCookie) {
+        clearSessionCookie(req, res);
+      }
+      res.status(401).json({ error: 'Authentication required. Please sign in.' });
+      return;
+    }
+
+    const { db, verifiedToken, found } = await resolveAuthenticatedSession(token);
 
     if (!found) {
       if (viaCookie) {
         clearSessionCookie(req, res);
       }
-      const errMsg = !token
-        ? 'Authentication required. Please sign in.'
-        : !verifiedToken
-          ? 'Session expired. Please sign in again.'
-          : 'Account not found.';
+      const errMsg = !verifiedToken
+        ? 'Session expired. Please sign in again.'
+        : 'Account not found.';
       res.status(401).json({ error: errMsg });
       return;
     }
@@ -757,8 +891,14 @@ export async function initializeAppRuntime(): Promise<void> {
   runtimeInitPromise = (async () => {
     await ensureDatabaseLoaded();
     if (!runtimeSecretLoaded) {
-      await getOrCreateRuntimeSessionSecret();
-      runtimeSecretLoaded = true;
+      const secret = await getOrCreateRuntimeSessionSecret();
+      if (
+        !isSupabaseConfigured() ||
+        Boolean((process.env.SESSION_SECRET || '').trim()) ||
+        Boolean(secret)
+      ) {
+        runtimeSecretLoaded = true;
+      }
     }
     syncEnvMasterAdmin();
   })().finally(() => {
@@ -771,6 +911,33 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '4500kb' }));
+
+  const wrapAsyncHandler = (fn: unknown): unknown => {
+    if (typeof fn !== 'function' || fn.length >= 4) return fn;
+    return (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = (fn as (r: Request, s: Response, n: NextFunction) => unknown)(req, res, next);
+        if (result && typeof (result as Promise<unknown>).catch === 'function') {
+          (result as Promise<unknown>).catch(next);
+        }
+      } catch (err) {
+        next(err);
+      }
+    };
+  };
+
+  for (const method of ['get', 'post', 'patch', 'delete'] as const) {
+    const orig = app[method].bind(app) as (...args: unknown[]) => Express;
+    (app as unknown as Record<string, (...args: unknown[]) => Express>)[method] = (
+      pathOrSetting: unknown,
+      ...handlers: unknown[]
+    ) => {
+      if (handlers.length === 0) {
+        return orig(pathOrSetting);
+      }
+      return orig(pathOrSetting, ...handlers.map(wrapAsyncHandler));
+    };
+  }
 
   app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
     try {
@@ -864,8 +1031,15 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     res.status(201).json({ imageUrl });
   });
 
-  app.get('/api/overview', (_req: Request, res: Response) => {
-    const db = loadDatabase();
+  async function getReadDatabase(): Promise<DatabaseState> {
+    if (isSupabaseConfigured()) {
+      return ensureDatabaseLoaded({ maxAgeMs: 2500 });
+    }
+    return refreshLocalDatabaseFromDisk();
+  }
+
+  app.get('/api/overview', async (_req: Request, res: Response) => {
+    const db = await getReadDatabase();
     const totalUnits = db.robots.reduce((sum, r) => sum + r.totalUnits, 0);
     const availableUnits = db.robots.reduce((sum, r) => sum + r.availableUnits, 0);
     const minRate = db.robots.length ? Math.min(...db.robots.map((r) => r.dailyReturnRate)) : 0;
@@ -978,18 +1152,26 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   app.post('/api/auth/corporate-setup', handleCorporateSetup);
   app.post('/api/auth/claim-master-admin', handleCorporateSetup);
 
-  app.get('/api/referrals/validate', (req: Request, res: Response) => {
+  app.get('/api/referrals/validate', async (req: Request, res: Response) => {
     const rawCode = typeof req.query.code === 'string' ? req.query.code.trim().toUpperCase() : '';
     if (!rawCode) {
       res.json({ valid: false, code: '' });
       return;
     }
-    const db = loadDatabase();
-    const referrer = db.investors.find(
+    let db = loadDatabase();
+    let referrer = db.investors.find(
       (inv) =>
         inv.referralCode.toUpperCase() === rawCode &&
         inv.accountStatus !== 'suspended'
     );
+    if (!referrer && isSupabaseConfigured()) {
+      db = await ensureDatabaseLoaded({ forceRefresh: true });
+      referrer = db.investors.find(
+        (inv) =>
+          inv.referralCode.toUpperCase() === rawCode &&
+          inv.accountStatus !== 'suspended'
+      );
+    }
     if (!referrer) {
       res.json({ valid: false, code: rawCode });
       return;
@@ -1045,7 +1227,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       ? (investorTypeRaw as InvestorClassification)
       : 'Individual Investor';
 
-    const db = loadDatabase();
+    const db = isSupabaseConfigured()
+      ? await ensureDatabaseLoaded({ forceRefresh: true })
+      : loadDatabase();
     if (db.investors.some((inv) => inv.email === email)) {
       res.status(409).json({ error: 'An investor account with this email already exists.' });
       return;
@@ -1128,7 +1312,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     });
   });
 
-  app.post('/api/auth/login', (req: Request, res: Response) => {
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
     const body = req.body as Record<string, unknown>;
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
@@ -1139,8 +1323,15 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     }
 
     syncEnvMasterAdmin();
-    const db = loadDatabase();
-    const investor = db.investors.find((inv) => inv.email === email);
+    let db = loadDatabase();
+    let investor = db.investors.find((inv) => inv.email === email);
+    if (!investor) {
+      db = isSupabaseConfigured()
+        ? await ensureDatabaseLoaded({ forceRefresh: true })
+        : refreshLocalDatabaseFromDisk(true);
+      syncEnvMasterAdmin();
+      investor = db.investors.find((inv) => inv.email === email);
+    }
     if (!investor) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
@@ -1318,8 +1509,7 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         }
       }
 
-      const currentToken = extractToken(req).token ?? undefined;
-      revokeUserSessions(db, target.id, currentToken);
+      revokeUserSessions(db, target.id);
 
       notifyUser(db, {
         userId: target.id,
@@ -1329,9 +1519,11 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
         category: 'system',
         actionScreen: 'account',
       });
-      saveDatabase(db);
+      const freshToken = issueSessionToken(db, target.id);
+      setSessionCookie(req, res, freshToken);
+      res.setHeader('X-Refreshed-Token', freshToken);
 
-      res.json({ ok: true });
+      res.json({ ok: true, token: freshToken });
     }
   );
 
@@ -1346,13 +1538,13 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const existingToken = extractToken(req).token;
-    const db = loadDatabase();
-    const token =
-      !existingToken || req.authViaCookie
-        ? issueSessionToken(db, req.investor!.id)
-        : existingToken;
-    if (token && !res.getHeader('X-Refreshed-Token')) {
+    const refreshedHeader = res.getHeader('X-Refreshed-Token');
+    const refreshedToken =
+      typeof refreshedHeader === 'string' && refreshedHeader.trim()
+        ? refreshedHeader.trim()
+        : null;
+    const token = refreshedToken || extractToken(req).token;
+    if (token && !refreshedHeader) {
       res.setHeader('X-Refreshed-Token', token);
     }
     res.json({
@@ -1508,14 +1700,14 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     }
   );
 
-  app.get('/api/robots', (_req: Request, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/robots', async (_req: Request, res: Response) => {
+    const db = await getReadDatabase();
     res.json({ robots: db.robots });
   });
 
   // Referral & Team summary for authenticated user
-  app.get('/api/referrals', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/referrals', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const db = await getReadDatabase();
     const current = db.investors.find((i) => i.id === req.investor!.id);
     if (!current) {
       res.status(404).json({ error: 'Account not found.' });
@@ -1525,8 +1717,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   });
 
   // Persistent Notifications Inbox
-  app.get('/api/notifications', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/notifications', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const db = await getReadDatabase();
     const list = db.notifications
       .filter((n) => n.userId === req.investor!.id)
       .slice(0, 100);
@@ -1911,8 +2103,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     });
   });
 
-  app.get('/api/rentals', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/rentals', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const db = await getReadDatabase();
     const list = db.rentals
       .filter((r) => r.investorId === req.investor!.id)
       .map(enrichRental);
@@ -1978,8 +2170,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     });
   });
 
-  app.get('/api/transactions', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/transactions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const db = await getReadDatabase();
     const list = db.transactions.filter((tx) => tx.investorId === req.investor!.id);
     res.json({ transactions: list });
   });
@@ -1988,8 +2180,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   // INVESTOR SUPPORT DESK API (PICTURES & TEXT MESSAGES ONLY — NO AUDIO/VIDEO)
   // ============================================================================
 
-  app.get('/api/support/tickets', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    const db = loadDatabase();
+  app.get('/api/support/tickets', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const db = await getReadDatabase();
     const list = db.supportTickets
       .filter((t) => t.investorId === req.investor!.id)
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
@@ -2140,8 +2332,8 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     '/api/admin/overview',
     requireAuth,
     requireStaff,
-    (req: AuthenticatedRequest, res: Response) => {
-      const db = loadDatabase();
+    async (req: AuthenticatedRequest, res: Response) => {
+      const db = await getReadDatabase();
       const actor = req.investor!;
       const actorRank = roleRank(actor.role);
       const actorIsOwner = isSystemOwner(actor);
@@ -2240,7 +2432,13 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
     requireMasterAdmin,
     (_req: AuthenticatedRequest, res: Response) => {
       const db = loadDatabase();
-      const { sessions: _omittedSessions, ...snapshot } = db;
+      const {
+        sessions: _omittedSessions,
+        authSecret: _omittedAuthSecret,
+        revokedTokens: _omittedRevokedTokens,
+        userSessionInvalidBefore: _omittedInvalidBefore,
+        ...snapshot
+      } = db;
       res.json({
         exportedAt: new Date().toISOString(),
         storageMode: getStorageMode(),
@@ -2270,6 +2468,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
       const { db } = normalizeLoadedState({
         ...rawSnapshot,
         sessions: currentDb.sessions,
+        authSecret: currentDb.authSecret,
+        revokedTokens: currentDb.revokedTokens,
+        userSessionInvalidBefore: currentDb.userSessionInvalidBefore,
       });
       const callerEmail = caller.email.trim().toLowerCase();
       let matchedCaller =
@@ -3836,6 +4037,22 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err);
+    if (res.headersSent) {
+      return;
+    }
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const message =
+      status < 500 && err instanceof Error
+        ? err.message
+        : 'An unexpected server error occurred. Please try again.';
+    res.status(status).json({ error: message });
   });
 
   return app;

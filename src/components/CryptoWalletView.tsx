@@ -180,7 +180,7 @@ export function CryptoWalletView({
   );
 
   const depositPresets = useMemo(() => {
-    const raw = [minDepositFloor, 1500, 2600, 4800].map((v) =>
+    const raw = [minDepositFloor, 1500, 5000, 20000].map((v) =>
       Math.max(minDepositFloor, Math.ceil(v))
     );
     return Array.from(new Set(raw)).sort((a, b) => a - b);
