@@ -1029,6 +1029,12 @@ export default function App() {
               loading={adminLoading}
               onRefresh={refreshAdminData}
               onSystemRefresh={refreshSystemData}
+              onUpdateAdminData={setAdminData}
+              onSyncInvestor={(updatedUser) =>
+                setInvestor((prev) =>
+                  prev && prev.id === updatedUser.id ? updatedUser : prev
+                )
+              }
             />
           ) : screen === 'activity' && investor ? (
             <ActivityView

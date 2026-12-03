@@ -460,6 +460,12 @@ export const fr: TranslationDict = {
     errSubmit: 'Impossible de soumettre la vérification.',
     successMsg:
       'Documents soumis. Le Département Conformité examinera votre dossier sous peu.',
+    approvedLockedTitle: 'Identité Vérifiée et Approuvée',
+    approvedLockedDesc:
+      'Vos documents d’identité ont été approuvés par la Conformité. Les retraits et l’accès complet à la flotte sont débloqués.',
+    reviewedByLabel: 'Examiné par {reviewer}',
+    updateDocumentsBtn: 'Mettre à jour / Remplacer',
+    cancelUpdateBtn: 'Annuler la mise à jour',
   },
   notifications: {
     headerTitle: 'Notifications',
@@ -844,6 +850,21 @@ export const fr: TranslationDict = {
     fbCloudSynced: '{ops} mise(s) à jour synchronisée(s) vers le cloud ({count} comptes).',
     fbCloudUpToDate: 'La base cloud permanente est à jour ({count} comptes).',
     fbCloudRestored: '{count} comptes restaurés depuis la base cloud permanente.',
+    filterAll: 'Tout ({count})',
+    filterPending: 'En attente ({count})',
+    filterApproved: 'Vérifiés ({count})',
+    filterDeclined: 'Refusés ({count})',
+    filterRejected: 'Rejetés ({count})',
+    approving: 'Approbation...',
+    rejecting: 'Refus...',
+    declining: 'Refus...',
+    confirmDeleteTap: 'Confirmer',
+    kycApprovedStateTitle: 'Approuvé et Vérifié',
+    kycRejectedStateTitle: 'Vérification Refusée',
+    kycChangeDecisionBtn: 'Modifier la décision',
+    kycCancelReReviewBtn: 'Annuler',
+    txApprovedStateTitle: 'Approuvé et Traité',
+    txRejectedStateTitle: 'Rejeté et Restitué',
   },
   news: {
     headerTitle: 'Actualités Flotte',
@@ -866,6 +887,13 @@ export const fr: TranslationDict = {
     ],
     androidDesc:
       'Ouvrez le menu du navigateur (⋮ ou icône d’installation) et sélectionnez Installer l’application ou Ajouter à l’écran d’accueil.',
+    iosSafariBlockedTitle: 'Ouvrir directement dans Safari',
+    iosIframeHint:
+      'Les aperçus intégrés et navigateurs d’apps masquent « Sur l’écran d’accueil » sur iPhone. Copiez ce lien et ouvrez-le directement dans Safari.',
+    iosNonSafariHint:
+      'Sur iPhone et iPad, l’installation d’applications web fonctionne uniquement dans Safari. Ouvrez ce lien dans Safari.',
+    copyUrlBtn: 'Copier le lien pour Safari',
+    urlCopied: 'Lien copié — Ouvrir dans Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Choisir le pays',

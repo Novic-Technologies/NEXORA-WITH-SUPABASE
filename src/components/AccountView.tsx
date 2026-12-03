@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -84,6 +84,24 @@ export function AccountView({
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(investor.fullName);
+    setPhone(investor.phone);
+    setCompanyName(investor.companyName);
+    setCountry(investor.country);
+    setCity(investor.city || '');
+    setAvatarUrl(investor.avatarUrl || '');
+    setInvestorType(investor.investorType);
+  }, [
+    investor.fullName,
+    investor.phone,
+    investor.companyName,
+    investor.country,
+    investor.city,
+    investor.avatarUrl,
+    investor.investorType,
+  ]);
 
   const handlePhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -312,7 +330,10 @@ export function AccountView({
               type="text"
               required
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                setSaved(false);
+              }}
               className="w-full h-11 px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
@@ -346,6 +367,7 @@ export function AccountView({
               value={country}
               onChange={(picked: CountryOption) => {
                 setCountry(picked.name);
+                setSaved(false);
                 const parsed = parseInternationalPhone(phone, picked.name);
                 if (parsed.nationalNumber) {
                   setPhone(formatInternationalPhone(picked.dialCode, parsed.nationalNumber));
@@ -369,6 +391,7 @@ export function AccountView({
               required
               onChange={(nextPhone, dialCountry) => {
                 setPhone(nextPhone);
+                setSaved(false);
                 if (!country && dialCountry) {
                   setCountry(dialCountry.name);
                 }
@@ -388,7 +411,10 @@ export function AccountView({
                 id="set-city"
                 type="text"
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  setSaved(false);
+                }}
                 placeholder={findCountryByName(country)?.sampleCity || t.account.city}
                 className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
@@ -404,7 +430,10 @@ export function AccountView({
                 id="set-company"
                 type="text"
                 value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
+                onChange={(e) => {
+                  setCompanyName(e.target.value);
+                  setSaved(false);
+                }}
                 className="w-full h-11 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               />
             </div>
@@ -420,9 +449,10 @@ export function AccountView({
             <select
               id="set-type"
               value={investorType}
-              onChange={(e) =>
-                setInvestorType(e.target.value as InvestorClassification)
-              }
+              onChange={(e) => {
+                setInvestorType(e.target.value as InvestorClassification);
+                setSaved(false);
+              }}
               className="w-full h-11 px-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             >
               {CLASSIFICATIONS.map((c) => (

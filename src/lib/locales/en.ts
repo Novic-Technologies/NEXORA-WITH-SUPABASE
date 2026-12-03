@@ -466,6 +466,12 @@ export const en: TranslationDict = {
     errSubmit: 'Unable to submit verification.',
     successMsg:
       'Verification records submitted. The Compliance Department will review your documents shortly.',
+    approvedLockedTitle: 'Identity Verified & Approved',
+    approvedLockedDesc:
+      'Your identity documents have been approved by Compliance. Withdrawals and full fleet access are unlocked.',
+    reviewedByLabel: 'Reviewed by {reviewer}',
+    updateDocumentsBtn: 'Update / Replace Documents',
+    cancelUpdateBtn: 'Cancel Update',
   },
   notifications: {
     headerTitle: 'Notifications',
@@ -851,6 +857,21 @@ export const en: TranslationDict = {
     fbCloudSynced: 'Synced {ops} update(s) to permanent Cloud Database ({count} accounts).',
     fbCloudUpToDate: 'Permanent Cloud Database is up to date ({count} accounts).',
     fbCloudRestored: 'Restored {count} accounts from permanent Cloud Database.',
+    filterAll: 'All ({count})',
+    filterPending: 'Pending ({count})',
+    filterApproved: 'Verified ({count})',
+    filterDeclined: 'Declined ({count})',
+    filterRejected: 'Rejected ({count})',
+    approving: 'Approving...',
+    rejecting: 'Rejecting...',
+    declining: 'Declining...',
+    confirmDeleteTap: 'Tap to confirm',
+    kycApprovedStateTitle: 'Approved & Verified',
+    kycRejectedStateTitle: 'Verification Declined',
+    kycChangeDecisionBtn: 'Change Decision',
+    kycCancelReReviewBtn: 'Cancel',
+    txApprovedStateTitle: 'Approved & Processed',
+    txRejectedStateTitle: 'Rejected & Returned',
   },
   news: {
     headerTitle: 'Fleet Updates',
@@ -873,6 +894,13 @@ export const en: TranslationDict = {
     ],
     androidDesc:
       'Open your browser menu (⋮ or address bar install icon) and select Install App or Add to Home Screen to run Nexora AI natively in standalone mode.',
+    iosSafariBlockedTitle: 'Open directly in Safari',
+    iosIframeHint:
+      'Embedded preview windows and in-app browsers hide “Add to Home Screen” on iPhone. Copy this link and open it directly in Safari.',
+    iosNonSafariHint:
+      'On iPhone and iPad, installing web apps only works in Safari. Open this link in Safari to install.',
+    copyUrlBtn: 'Copy App Link for Safari',
+    urlCopied: 'Link Copied — Open in Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Select Country',

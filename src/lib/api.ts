@@ -117,6 +117,7 @@ async function apiRequest<T>(
 
   const response = await fetch(path, {
     ...init,
+    cache: init.cache ?? 'no-store',
     headers,
     credentials: 'include',
   });

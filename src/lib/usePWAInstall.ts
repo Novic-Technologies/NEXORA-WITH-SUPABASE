@@ -11,6 +11,9 @@ export function usePWAInstall() {
   );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isInIframe, setIsInIframe] = useState(false);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+  const [isNonSafariIOS, setIsNonSafariIOS] = useState(false);
 
   useEffect(() => {
     const isStandalone =
@@ -18,9 +21,28 @@ export function usePWAInstall() {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
+    let inFrame = false;
+    try {
+      inFrame = window.self !== window.top;
+    } catch {
+      inFrame = true;
+    }
+    setIsInIframe(inFrame);
+
+    const ua = window.navigator.userAgent || '';
+    const lowerUa = ua.toLowerCase();
+    const isModernIPad =
+      window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1;
+    const isIOSDevice = /iphone|ipad|ipod/.test(lowerUa) || isModernIPad;
     setIsIOS(isIOSDevice);
+
+    const inApp =
+      /fban|fbav|instagram|whatsapp|line\/|micromessenger|telegram|twitter|snapchat|tiktok|bytedance/i.test(
+        ua
+      ) ||
+      (isIOSDevice && !/safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua));
+    setIsInAppBrowser(inApp);
+    setIsNonSafariIOS(isIOSDevice && /crios|fxios|edgios|opios/i.test(ua));
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -57,6 +79,9 @@ export function usePWAInstall() {
     isInstallable: !!deferredPrompt,
     isInstalled,
     isIOS,
+    isInIframe,
+    isInAppBrowser,
+    isNonSafariIOS,
     install,
   };
 }

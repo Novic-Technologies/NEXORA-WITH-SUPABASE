@@ -454,6 +454,12 @@ export const ar: TranslationDict = {
     errIdPhotos: 'ارفع كلاً من صورة وجه الهوية وصورة الخلف / السيلفي.',
     errSubmit: 'تعذر إرسال طلب التوثيق.',
     successMsg: 'تم إرسال السجلات. سيراجع قسم الامتثال مستنداتك قريباً.',
+    approvedLockedTitle: 'تم التحقق من الهوية والاعتماد',
+    approvedLockedDesc:
+      'تمت الموافقة على مستندات هويتك من قِبل قسم الامتثال. السحوبات والوصول الكامل للأسطول مفعّلان الآن.',
+    reviewedByLabel: 'تمت المراجعة بواسطة {reviewer}',
+    updateDocumentsBtn: 'تحديث / استبدال المستندات',
+    cancelUpdateBtn: 'إلغاء التحديث',
   },
   notifications: {
     headerTitle: 'الإشعارات',
@@ -832,6 +838,21 @@ export const ar: TranslationDict = {
     fbCloudSynced: 'تمت مزامنة {ops} تحديث(ات) إلى قاعدة البيانات السحابية ({count} حساب).',
     fbCloudUpToDate: 'قاعدة البيانات السحابية محدثة ({count} حساب).',
     fbCloudRestored: 'تمت استعادة {count} حساب من قاعدة البيانات السحابية الدائمة.',
+    filterAll: 'الكل ({count})',
+    filterPending: 'قيد الانتظار ({count})',
+    filterApproved: 'موثق ({count})',
+    filterDeclined: 'مرفوض ({count})',
+    filterRejected: 'مرفوض ({count})',
+    approving: 'جارٍ الاعتماد...',
+    rejecting: 'جارٍ الرفض...',
+    declining: 'جارٍ الرفض...',
+    confirmDeleteTap: 'اضغط للتأكيد',
+    kycApprovedStateTitle: 'معتمد وموثق',
+    kycRejectedStateTitle: 'تم رفض التحقق',
+    kycChangeDecisionBtn: 'تغيير القرار',
+    kycCancelReReviewBtn: 'إلغاء',
+    txApprovedStateTitle: 'معتمد ومنفّذ',
+    txRejectedStateTitle: 'مرفوض ومُرتجع',
   },
   news: {
     headerTitle: 'تحديثات الأسطول',
@@ -854,6 +875,13 @@ export const ar: TranslationDict = {
     ],
     androidDesc:
       'افتح قائمة المتصفح (⋮ أو أيقونة التثبيت) واختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.',
+    iosSafariBlockedTitle: 'افتح مباشرة في Safari',
+    iosIframeHint:
+      'نوافذ المعاينة المدمجة ومتصفحات التطبيقات تخفي خيار «إضافة إلى الشاشة الرئيسية» على iPhone. انسخ هذا الرابط وافتحه مباشرة في Safari.',
+    iosNonSafariHint:
+      'على iPhone و iPad، تثبيت تطبيقات الويب يعمل في Safari فقط. افتح هذا الرابط في Safari للتثبيت.',
+    copyUrlBtn: 'نسخ رابط التطبيق لمتصفح Safari',
+    urlCopied: 'تم نسخ الرابط — افتحه في Safari',
   },
   countryPicker: {
     selectCountryTitle: 'اختر الدولة',

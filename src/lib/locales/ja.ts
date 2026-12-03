@@ -449,6 +449,12 @@ export const ja: TranslationDict = {
     errIdPhotos: '身分証の表面写真と裏面/セルフィー写真の両方をアップロードしてください。',
     errSubmit: '本人確認を提出できませんでした。',
     successMsg: '書類を提出しました。コンプライアンス部門がまもなく審査を行います。',
+    approvedLockedTitle: '本人確認済み・承認完了',
+    approvedLockedDesc:
+      'ご提出いただいた書類はコンプライアンス部門により承認されました。暗号資産出金および全フリート機能が利用可能です。',
+    reviewedByLabel: '審査担当: {reviewer}',
+    updateDocumentsBtn: '書類を更新・差し替え',
+    cancelUpdateBtn: '更新をキャンセル',
   },
   notifications: {
     headerTitle: '通知',
@@ -827,6 +833,21 @@ export const ja: TranslationDict = {
     fbCloudSynced: '永続クラウドDBに {ops} 件の更新を同期しました（{count} アカウント）。',
     fbCloudUpToDate: '永続クラウドデータベースは最新です（{count} アカウント）。',
     fbCloudRestored: '永続クラウドデータベースから {count} 件のアカウントを復元しました。',
+    filterAll: 'すべて ({count})',
+    filterPending: '保留 ({count})',
+    filterApproved: '承認済 ({count})',
+    filterDeclined: '却下 ({count})',
+    filterRejected: '却下 ({count})',
+    approving: '承認中...',
+    rejecting: '却下中...',
+    declining: '却下中...',
+    confirmDeleteTap: 'もう一度タップ',
+    kycApprovedStateTitle: '承認・認証完了',
+    kycRejectedStateTitle: '本人確認を却下',
+    kycChangeDecisionBtn: '判定を変更',
+    kycCancelReReviewBtn: 'キャンセル',
+    txApprovedStateTitle: '承認・処理完了',
+    txRejectedStateTitle: '却下・返還済み',
   },
   news: {
     headerTitle: 'フリート最新情報',
@@ -849,6 +870,13 @@ export const ja: TranslationDict = {
     ],
     androidDesc:
       'ブラウザメニュー（⋮ またはインストールアイコン）から「アプリをインストール」または「ホーム画面に追加」を選択してください。',
+    iosSafariBlockedTitle: 'Safariで直接開いてください',
+    iosIframeHint:
+      '埋め込みプレビューやアプリ内ブラウザではiPhoneの「ホーム画面に追加」が非表示になります。リンクをコピーしてSafariで直接開いてください。',
+    iosNonSafariHint:
+      'iPhone・iPadでのウェブアプリインストールはSafariでのみ動作します。Safariでこのリンクを開いてインストールしてください。',
+    copyUrlBtn: 'Safari用にアプリリンクをコピー',
+    urlCopied: 'コピー完了 — Safariで開いてください',
   },
   countryPicker: {
     selectCountryTitle: '国を選択',

@@ -461,6 +461,12 @@ export const it: TranslationDict = {
     errSubmit: 'Impossibile inviare la verifica.',
     successMsg:
       'Documenti inviati. Il Dipartimento Compliance esaminerà la pratica a breve.',
+    approvedLockedTitle: 'Identità Verificata e Approvata',
+    approvedLockedDesc:
+      'I tuoi documenti d’identità sono stati approvati dalla Compliance. Prelievi e accesso completo alla flotta sono sbloccati.',
+    reviewedByLabel: 'Esaminato da {reviewer}',
+    updateDocumentsBtn: 'Aggiorna / Sostituisci Documenti',
+    cancelUpdateBtn: 'Annulla Aggiornamento',
   },
   notifications: {
     headerTitle: 'Notifiche',
@@ -845,6 +851,21 @@ export const it: TranslationDict = {
     fbCloudSynced: '{ops} aggiornamento/i sincronizzato/i sul Cloud ({count} account).',
     fbCloudUpToDate: 'Il Database Cloud permanente è aggiornato ({count} account).',
     fbCloudRestored: 'Ripristinati {count} account dal Database Cloud permanente.',
+    filterAll: 'Tutte ({count})',
+    filterPending: 'In attesa ({count})',
+    filterApproved: 'Verificati ({count})',
+    filterDeclined: 'Rifiutati ({count})',
+    filterRejected: 'Rifiutati ({count})',
+    approving: 'Approvazione...',
+    rejecting: 'Rifiuto...',
+    declining: 'Rifiuto...',
+    confirmDeleteTap: 'Tocca per confermare',
+    kycApprovedStateTitle: 'Approvato e Verificato',
+    kycRejectedStateTitle: 'Verifica Rifiutata',
+    kycChangeDecisionBtn: 'Modifica Decisione',
+    kycCancelReReviewBtn: 'Annulla',
+    txApprovedStateTitle: 'Approvato ed Eseguito',
+    txRejectedStateTitle: 'Rifiutato e Restituito',
   },
   news: {
     headerTitle: 'Aggiornamenti Flotta',
@@ -867,6 +888,13 @@ export const it: TranslationDict = {
     ],
     androidDesc:
       'Apri il menu del browser (⋮ o icona di installazione) e seleziona Installa app o Aggiungi a schermata Home.',
+    iosSafariBlockedTitle: 'Apri direttamente in Safari',
+    iosIframeHint:
+      'Le finestre di anteprima integrate e i browser interni alle app nascondono “Aggiungi alla schermata Home” su iPhone. Copia il link e aprilo direttamente in Safari.',
+    iosNonSafariHint:
+      'Su iPhone e iPad l’installazione delle web app funziona solo in Safari. Apri questo link in Safari per installare.',
+    copyUrlBtn: 'Copia Link App per Safari',
+    urlCopied: 'Link Copiato — Apri in Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Seleziona Paese',

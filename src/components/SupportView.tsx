@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -81,9 +81,17 @@ export function SupportView({
 
   const newPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const replyPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeTicket =
     tickets.find((tk) => tk.id === selectedId) ?? tickets[0] ?? null;
+
+  useEffect(() => {
+    const el = messagesScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [activeTicket?.id, activeTicket?.messages.length]);
 
   const handleImagePick = async (
     e: ChangeEvent<HTMLInputElement>,
@@ -418,7 +426,10 @@ export function SupportView({
                       </span>
                     </div>
 
-                    <div className="space-y-2.5 max-h-[380px] overflow-y-auto pe-0.5">
+                    <div
+                      ref={messagesScrollRef}
+                      className="space-y-2.5 max-h-[380px] overflow-y-auto pe-0.5"
+                    >
                       {activeTicket.messages.map((msg) => {
                         const mine = !msg.isStaff;
                         return (
@@ -526,7 +537,7 @@ export function SupportView({
                             className="h-10 px-3.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
                           >
                             <Send className="w-3.5 h-3.5" />
-                            <span>{t.common.send}</span>
+                            <span>{busy ? t.common.sending : t.common.send}</span>
                           </button>
                         </div>
                       </form>

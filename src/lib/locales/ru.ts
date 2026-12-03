@@ -459,6 +459,12 @@ export const ru: TranslationDict = {
     errSubmit: 'Не удалось отправить верификацию.',
     successMsg:
       'Данные отправлены. Отдел комплаенса рассмотрит ваши документы в ближайшее время.',
+    approvedLockedTitle: 'Личность подтверждена и одобрена',
+    approvedLockedDesc:
+      'Ваши документы одобрены Отделом комплаенса. Вывод средств и полный доступ к флоту открыты.',
+    reviewedByLabel: 'Проверил: {reviewer}',
+    updateDocumentsBtn: 'Обновить / Заменить документы',
+    cancelUpdateBtn: 'Отменить обновление',
   },
   notifications: {
     headerTitle: 'Уведомления',
@@ -842,6 +848,21 @@ export const ru: TranslationDict = {
     fbCloudSynced: 'Синхронизировано {ops} обновл. в облачную БД ({count} акк.).',
     fbCloudUpToDate: 'Постоянная облачная БД актуальна ({count} акк.).',
     fbCloudRestored: 'Восстановлено {count} аккаунтов из облачной БД.',
+    filterAll: 'Все ({count})',
+    filterPending: 'В ожидании ({count})',
+    filterApproved: 'Подтверждённые ({count})',
+    filterDeclined: 'Отклонённые ({count})',
+    filterRejected: 'Отклонённые ({count})',
+    approving: 'Одобрение...',
+    rejecting: 'Отклонение...',
+    declining: 'Отклонение...',
+    confirmDeleteTap: 'Нажмите ещё раз',
+    kycApprovedStateTitle: 'Одобрено и подтверждено',
+    kycRejectedStateTitle: 'Верификация отклонена',
+    kycChangeDecisionBtn: 'Изменить решение',
+    kycCancelReReviewBtn: 'Отмена',
+    txApprovedStateTitle: 'Одобрено и проведено',
+    txRejectedStateTitle: 'Отклонено и возвращено',
   },
   news: {
     headerTitle: 'Новости парка',
@@ -864,6 +885,13 @@ export const ru: TranslationDict = {
     ],
     androidDesc:
       'Откройте меню браузера (⋮ или значок установки) и выберите «Установить приложение» или «Добавить на главный экран».',
+    iosSafariBlockedTitle: 'Откройте напрямую в Safari',
+    iosIframeHint:
+      'Встроенные окна предпросмотра и браузеры внутри приложений скрывают «На экран „Домой“» на iPhone. Скопируйте ссылку и откройте её в Safari.',
+    iosNonSafariHint:
+      'На iPhone и iPad установка веб-приложений работает только в Safari. Откройте эту ссылку в Safari для установки.',
+    copyUrlBtn: 'Скопировать ссылку для Safari',
+    urlCopied: 'Ссылка скопирована — Откройте в Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Выбор страны',

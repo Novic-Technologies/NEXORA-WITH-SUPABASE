@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Download, Smartphone, WifiOff, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  PlusSquare,
+  Share,
+  Smartphone,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard.ts';
 import { useI18n } from '../lib/i18n.tsx';
 import { useOnlineStatus, usePWAInstall } from '../lib/usePWAInstall.ts';
 
@@ -9,8 +19,17 @@ interface PWAInstallButtonProps {
 
 export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps) {
   const { t } = useI18n();
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isInIframe,
+    isInAppBrowser,
+    isNonSafariIOS,
+    install,
+  } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   useEffect(() => {
     if (!showGuide) return;
@@ -32,6 +51,20 @@ export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps)
       setShowGuide(true);
     }
   };
+
+  const handleCopyUrl = async () => {
+    const targetUrl =
+      typeof window !== 'undefined' ? window.location.origin : '';
+    if (!targetUrl) return;
+    const ok = await copyTextToClipboard(targetUrl);
+    if (ok) {
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 2500);
+    }
+  };
+
+  const showSafariOpenWarning =
+    isIOS && (isInIframe || isInAppBrowser || isNonSafariIOS);
 
   return (
     <>
@@ -80,9 +113,9 @@ export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps)
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] p-5 space-y-3 shadow-xl"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1F2937] p-5 space-y-3.5 shadow-xl"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold text-[#111827] dark:text-[#F8FAFC]">
                 {isIOS ? t.pwa.iosTitle : t.pwa.androidTitle}
               </h3>
@@ -90,22 +123,86 @@ export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps)
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label={t.common.close}
-                className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#374151] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
+                className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#374151] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
             {isIOS ? (
-              <div className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed space-y-1">
-                {t.pwa.iosSteps.map((step) => (
-                  <p key={step}>{step}</p>
-                ))}
+              <div className="space-y-3">
+                {showSafariOpenWarning && (
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/60 p-3 space-y-2">
+                    <p className="text-[11.5px] font-bold text-amber-950 dark:text-amber-100">
+                      {t.pwa.iosSafariBlockedTitle}
+                    </p>
+                    <p className="text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                      {isInIframe || isInAppBrowser
+                        ? t.pwa.iosIframeHint
+                        : t.pwa.iosNonSafariHint}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyUrl()}
+                      className="w-full h-9 rounded-lg bg-[#111827] dark:bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedUrl ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#34D399]" />
+                          <span>{t.pwa.urlCopied}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{t.pwa.copyUrlBtn}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                <div className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-3 text-xs text-[#374151] dark:text-[#CBD5E1] leading-relaxed space-y-2">
+                  {t.pwa.iosSteps.map((step, idx) => (
+                    <div key={step} className="flex items-start gap-2">
+                      {idx === 0 ? (
+                        <Share className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0 mt-0.5" />
+                      ) : idx === 1 ? (
+                        <PlusSquare className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#60A5FA] shrink-0 mt-0.5" />
+                      ) : (
+                        <Smartphone className="w-3.5 h-3.5 text-[#059669] dark:text-[#34D399] shrink-0 mt-0.5" />
+                      )}
+                      <p>{step}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
-              <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
-                {t.pwa.androidDesc}
-              </p>
+              <div className="space-y-2.5">
+                {isInIframe && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyUrl()}
+                    className="w-full h-9 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#0F172A] text-xs font-semibold text-[#111827] dark:text-[#F8FAFC] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedUrl ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#059669]" />
+                        <span>{t.pwa.urlCopied}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>{t.pwa.copyUrlBtn}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+                  {t.pwa.androidDesc}
+                </p>
+              </div>
             )}
+
             <button
               type="button"
               onClick={() => setShowGuide(false)}

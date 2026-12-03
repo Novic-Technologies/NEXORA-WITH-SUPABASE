@@ -461,6 +461,12 @@ export const pt: TranslationDict = {
     errSubmit: 'Não foi possível enviar a verificação.',
     successMsg:
       'Registros enviados. O Departamento de Compliance analisará seus documentos em breve.',
+    approvedLockedTitle: 'Identidade Verificada e Aprovada',
+    approvedLockedDesc:
+      'Seus documentos de identidade foram aprovados pelo Compliance. Saques e acesso total à frota estão liberados.',
+    reviewedByLabel: 'Analisado por {reviewer}',
+    updateDocumentsBtn: 'Atualizar / Substituir Documentos',
+    cancelUpdateBtn: 'Cancelar Atualização',
   },
   notifications: {
     headerTitle: 'Notificações',
@@ -846,6 +852,21 @@ export const pt: TranslationDict = {
     fbCloudSynced: '{ops} atualização(ões) sincronizada(s) no Banco em Nuvem ({count} contas).',
     fbCloudUpToDate: 'O Banco de Dados em Nuvem está atualizado ({count} contas).',
     fbCloudRestored: 'Restauradas {count} contas do Banco de Dados em Nuvem Permanente.',
+    filterAll: 'Todas ({count})',
+    filterPending: 'Pendentes ({count})',
+    filterApproved: 'Verificados ({count})',
+    filterDeclined: 'Recusados ({count})',
+    filterRejected: 'Rejeitados ({count})',
+    approving: 'Aprovando...',
+    rejecting: 'Rejeitando...',
+    declining: 'Recusando...',
+    confirmDeleteTap: 'Toque para confirmar',
+    kycApprovedStateTitle: 'Aprovado e Verificado',
+    kycRejectedStateTitle: 'Verificação Recusada',
+    kycChangeDecisionBtn: 'Alterar Decisão',
+    kycCancelReReviewBtn: 'Cancelar',
+    txApprovedStateTitle: 'Aprovado e Processado',
+    txRejectedStateTitle: 'Rejeitado e Devolvido',
   },
   news: {
     headerTitle: 'Atualizações da Frota',
@@ -868,6 +889,13 @@ export const pt: TranslationDict = {
     ],
     androidDesc:
       'Abra o menu do navegador (⋮ ou ícone de instalação) e selecione Instalar aplicativo ou Adicionar à tela inicial.',
+    iosSafariBlockedTitle: 'Abrir diretamente no Safari',
+    iosIframeHint:
+      'Janelas incorporadas e navegadores internos ocultam “Adicionar à Tela de Início” no iPhone. Copie este link e abra-o diretamente no Safari.',
+    iosNonSafariHint:
+      'No iPhone e iPad, instalar apps web funciona apenas no Safari. Abra este link no Safari para instalar.',
+    copyUrlBtn: 'Copiar Link para Safari',
+    urlCopied: 'Link Copiado — Abrir no Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Selecionar País',

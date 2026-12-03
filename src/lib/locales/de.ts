@@ -461,6 +461,12 @@ export const de: TranslationDict = {
     errSubmit: 'Verifizierung konnte nicht eingereicht werden.',
     successMsg:
       'Unterlagen eingereicht. Die Compliance-Abteilung prüft Ihre Dokumente in Kürze.',
+    approvedLockedTitle: 'Identität verifiziert & genehmigt',
+    approvedLockedDesc:
+      'Ihre Ausweisdokumente wurden von der Compliance genehmigt. Auszahlungen und voller Flottenzugriff sind freigeschaltet.',
+    reviewedByLabel: 'Geprüft von {reviewer}',
+    updateDocumentsBtn: 'Dokumente aktualisieren / ersetzen',
+    cancelUpdateBtn: 'Aktualisierung abbrechen',
   },
   notifications: {
     headerTitle: 'Benachrichtigungen',
@@ -846,6 +852,21 @@ export const de: TranslationDict = {
     fbCloudSynced: '{ops} Aktualisierung(en) in Cloud-Datenbank synchronisiert ({count} Konten).',
     fbCloudUpToDate: 'Permanente Cloud-Datenbank ist aktuell ({count} Konten).',
     fbCloudRestored: '{count} Konten aus permanenter Cloud-Datenbank wiederhergestellt.',
+    filterAll: 'Alle ({count})',
+    filterPending: 'Ausstehend ({count})',
+    filterApproved: 'Verifiziert ({count})',
+    filterDeclined: 'Abgelehnt ({count})',
+    filterRejected: 'Abgelehnt ({count})',
+    approving: 'Wird genehmigt...',
+    rejecting: 'Wird abgelehnt...',
+    declining: 'Wird abgelehnt...',
+    confirmDeleteTap: 'Tippen zum Bestätigen',
+    kycApprovedStateTitle: 'Genehmigt & Verifiziert',
+    kycRejectedStateTitle: 'Verifizierung abgelehnt',
+    kycChangeDecisionBtn: 'Entscheidung ändern',
+    kycCancelReReviewBtn: 'Abbrechen',
+    txApprovedStateTitle: 'Genehmigt & Ausgeführt',
+    txRejectedStateTitle: 'Abgelehnt & Erstattet',
   },
   news: {
     headerTitle: 'Flotten-Updates',
@@ -868,6 +889,13 @@ export const de: TranslationDict = {
     ],
     androidDesc:
       'Öffnen Sie das Browser-Menü (⋮ oder Installationssymbol) und wählen Sie App installieren oder Zum Startbildschirm hinzufügen.',
+    iosSafariBlockedTitle: 'Direkt in Safari öffnen',
+    iosIframeHint:
+      'Eingebettete Vorschaufenster und In-App-Browser blockieren „Zum Home-Bildschirm“ auf dem iPhone. Kopieren Sie diesen Link und öffnen Sie ihn direkt in Safari.',
+    iosNonSafariHint:
+      'Auf iPhone und iPad funktioniert die Web-App-Installation nur in Safari. Öffnen Sie diesen Link in Safari.',
+    copyUrlBtn: 'App-Link für Safari kopieren',
+    urlCopied: 'Link kopiert — In Safari öffnen',
   },
   countryPicker: {
     selectCountryTitle: 'Land auswählen',

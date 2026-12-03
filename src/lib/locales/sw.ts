@@ -460,6 +460,12 @@ export const sw: TranslationDict = {
     errSubmit: 'Imeshindwa kuwasilisha uthibitisho.',
     successMsg:
       'Nyaraka zimewasilishwa. Idara ya Uzingatiaji itakagua faili yako hivi karibuni.',
+    approvedLockedTitle: 'Utambulisho Umethibitishwa na Kuidhinishwa',
+    approvedLockedDesc:
+      'Nyaraka zako za utambulisho zimeidhinishwa na Uzingatiaji. Utoaji pesa na huduma zote za kikosi zimefunguliwa.',
+    reviewedByLabel: 'Imekaguliwa na {reviewer}',
+    updateDocumentsBtn: 'Sasisha / Badilisha Nyaraka',
+    cancelUpdateBtn: 'Ghairi Usasishaji',
   },
   notifications: {
     headerTitle: 'Arifa',
@@ -844,6 +850,21 @@ export const sw: TranslationDict = {
     fbCloudSynced: 'Imesawazisha masasisho {ops} kwenye Wingu la Kudumu (akaunti {count}).',
     fbCloudUpToDate: 'Hifadhidata ya Wingu iko tayari na ya sasa (akaunti {count}).',
     fbCloudRestored: 'Imerejesha akaunti {count} kutoka Hifadhidata ya Kudumu ya Wingu.',
+    filterAll: 'Zote ({count})',
+    filterPending: 'Zinasubiri ({count})',
+    filterApproved: 'Zilizothibitishwa ({count})',
+    filterDeclined: 'Zilizokataliwa ({count})',
+    filterRejected: 'Zilizokataliwa ({count})',
+    approving: 'Inaidhinisha...',
+    rejecting: 'Inakataa...',
+    declining: 'Inakataa...',
+    confirmDeleteTap: 'Gusa kuthibitisha',
+    kycApprovedStateTitle: 'Imeidhinishwa na Kuthibitishwa',
+    kycRejectedStateTitle: 'Uthibitisho Umekataliwa',
+    kycChangeDecisionBtn: 'Badilisha Uamuzi',
+    kycCancelReReviewBtn: 'Ghairi',
+    txApprovedStateTitle: 'Imeidhinishwa na Kuchakatwa',
+    txRejectedStateTitle: 'Imekataliwa na Kurudishwa',
   },
   news: {
     headerTitle: 'Taarifa za Kikosi',
@@ -866,6 +887,13 @@ export const sw: TranslationDict = {
     ],
     androidDesc:
       'Fungua menyu ya kivinjari (⋮ au ikoni ya kusakinisha) kisha chagua Sakinisha Programu au Ongeza kwenye Skrini ya Nyumbani.',
+    iosSafariBlockedTitle: 'Fungua moja kwa moja kwenye Safari',
+    iosIframeHint:
+      'Dirisha la hakikisho na vivinjari vya ndani ya app vinazuia “Ongeza kwenye Skrini ya Nyumbani” kwenye iPhone. Nakili kiungo hiki na ukifungue kwenye Safari.',
+    iosNonSafariHint:
+      'Kwenye iPhone na iPad, kusakinisha programu ya wavuti hufanya kazi kwenye Safari pekee. Fungua kiungo hiki kwenye Safari.',
+    copyUrlBtn: 'Nakili Kiungo kwa Safari',
+    urlCopied: 'Kiungo Kimenakiliwa — Fungua Safari',
   },
   countryPicker: {
     selectCountryTitle: 'Chagua Nchi',

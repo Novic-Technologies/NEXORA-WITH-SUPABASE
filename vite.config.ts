@@ -55,9 +55,9 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff,woff2}'],
-          globIgnores: ['fleet-units/**'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png'],
+          globIgnores: ['fleet-units/**', 'src/assets/**', 'assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/api\//, /^\/ws/],
           runtimeCaching: [
             {
@@ -65,20 +65,25 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: /\/fleet-units\/.*\.webp$/i,
+              urlPattern: /\/(?:fleet-units|src\/assets|assets\/aistudio)\/.+\.(?:png|jpe?g|webp|svg)$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'nexora-fleet-units-v1',
+                cacheName: 'nexora-media-assets-v1',
                 expiration: {
                   maxEntries: 400,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
                 },
               },
             },
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          type: 'module',
+          suppressWarnings: true,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

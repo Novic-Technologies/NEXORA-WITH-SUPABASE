@@ -453,6 +453,12 @@ export const hi: TranslationDict = {
     errSubmit: 'सत्यापन सबमिट करने में असमर्थ।',
     successMsg:
       'सत्यापन रिकॉर्ड सबमिट हुए। अनुपालन विभाग शीघ्र ही आपके दस्तावेज़ों की समीक्षा करेगा।',
+    approvedLockedTitle: 'पहचान सत्यापित और स्वीकृत',
+    approvedLockedDesc:
+      'आपके पहचान दस्तावेज़ अनुपालन विभाग द्वारा स्वीकृत कर दिए गए हैं। निकासी और पूर्ण फ्लीट पहुंच अनलॉक है।',
+    reviewedByLabel: 'समीक्षक: {reviewer}',
+    updateDocumentsBtn: 'दस्तावेज़ अपडेट / बदलें',
+    cancelUpdateBtn: 'अपडेट रद्द करें',
   },
   notifications: {
     headerTitle: 'सूचनाएं',
@@ -835,6 +841,21 @@ export const hi: TranslationDict = {
     fbCloudSynced: 'स्थायी क्लाउड डेटाबेस में {ops} अपडेट सिंक किए गए ({count} खाते)।',
     fbCloudUpToDate: 'स्थायी क्लाउड डेटाबेस अप-टू-डेट है ({count} खाते)।',
     fbCloudRestored: 'स्थायी क्लाउड डेटाबेस से {count} खाते पुनर्स्थापित किए गए।',
+    filterAll: 'सभी ({count})',
+    filterPending: 'लंबित ({count})',
+    filterApproved: 'सत्यापित ({count})',
+    filterDeclined: 'अस्वीकृत ({count})',
+    filterRejected: 'अस्वीकृत ({count})',
+    approving: 'स्वीकृत हो रहा है...',
+    rejecting: 'अस्वीकार हो रहा है...',
+    declining: 'अस्वीकार हो रहा है...',
+    confirmDeleteTap: 'पुष्टि हेतु टैप करें',
+    kycApprovedStateTitle: 'स्वीकृत और सत्यापित',
+    kycRejectedStateTitle: 'सत्यापन अस्वीकृत',
+    kycChangeDecisionBtn: 'निर्णय बदलें',
+    kycCancelReReviewBtn: 'रद्द करें',
+    txApprovedStateTitle: 'स्वीकृत और संसाधित',
+    txRejectedStateTitle: 'अस्वीकृत और वापस किया गया',
   },
   news: {
     headerTitle: 'फ्लीट अपडेट्स',
@@ -857,6 +878,13 @@ export const hi: TranslationDict = {
     ],
     androidDesc:
       'ब्राउज़र मेनू (⋮ या इंस्टॉल आइकन) खोलें और Install App या Add to Home Screen चुनें।',
+    iosSafariBlockedTitle: 'सीधे Safari में खोलें',
+    iosIframeHint:
+      'एम्बेडेड प्रीव्यू और इन-ऐप ब्राउज़र iPhone पर “Add to Home Screen” छिपा देते हैं। यह लिंक कॉपी करें और सीधे Safari में खोलें।',
+    iosNonSafariHint:
+      'iPhone और iPad पर वेब ऐप इंस्टॉल केवल Safari में काम करता है। इंस्टॉल करने के लिए यह लिंक Safari में खोलें।',
+    copyUrlBtn: 'Safari के लिए लिंक कॉपी करें',
+    urlCopied: 'लिंक कॉपी हुआ — Safari में खोलें',
   },
   countryPicker: {
     selectCountryTitle: 'देश चुनें',

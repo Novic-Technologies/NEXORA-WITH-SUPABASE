@@ -441,6 +441,12 @@ export const zh: TranslationDict = {
     errIdPhotos: '请同时上传证件正面照与背面/自拍验证照。',
     errSubmit: '无法提交认证申请。',
     successMsg: '认证资料已提交，合规部门将很快审核您的档案。',
+    approvedLockedTitle: '身份已核验并批准',
+    approvedLockedDesc:
+      '您的身份证明文件已通过合规部门审核批准，现已解锁加密货币提现与全机队租赁权限。',
+    reviewedByLabel: '审核人员：{reviewer}',
+    updateDocumentsBtn: '更新 / 替换证件',
+    cancelUpdateBtn: '取消更新',
   },
   notifications: {
     headerTitle: '通知中心',
@@ -817,6 +823,21 @@ export const zh: TranslationDict = {
     fbCloudSynced: '已向永久云端数据库同步 {ops} 项更新（共 {count} 个账号）。',
     fbCloudUpToDate: '永久云端数据库已是最新（共 {count} 个账号）。',
     fbCloudRestored: '已从永久云端数据库恢复 {count} 个账号。',
+    filterAll: '全部 ({count})',
+    filterPending: '待处理 ({count})',
+    filterApproved: '已核验 ({count})',
+    filterDeclined: '已拒绝 ({count})',
+    filterRejected: '已拒绝 ({count})',
+    approving: '批准中...',
+    rejecting: '拒绝中...',
+    declining: '拒绝中...',
+    confirmDeleteTap: '再次点击确认',
+    kycApprovedStateTitle: '已批准并通过核验',
+    kycRejectedStateTitle: '认证已拒绝',
+    kycChangeDecisionBtn: '修改审核决定',
+    kycCancelReReviewBtn: '取消',
+    txApprovedStateTitle: '已批准并处理',
+    txRejectedStateTitle: '已拒绝并退回',
   },
   news: {
     headerTitle: '机队动态',
@@ -839,6 +860,13 @@ export const zh: TranslationDict = {
     ],
     androidDesc:
       '打开浏览器菜单（⋮ 或地址栏安装图标），选择“安装应用”或“添加到主屏幕”即可原生模式运行。',
+    iosSafariBlockedTitle: '请在 Safari 中直接打开',
+    iosIframeHint:
+      '内嵌预览窗口和应用内浏览器会隐藏 iPhone 上的“添加到主屏幕”按钮。请复制链接并直接在 Safari 中打开。',
+    iosNonSafariHint:
+      '在 iPhone 和 iPad 上，仅支持通过 Safari 浏览器安装网页应用。请在 Safari 中打开此链接进行安装。',
+    copyUrlBtn: '复制应用链接至 Safari',
+    urlCopied: '链接已复制 — 请在 Safari 中打开',
   },
   countryPicker: {
     selectCountryTitle: '选择国家/地区',

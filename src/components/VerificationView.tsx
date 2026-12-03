@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -47,7 +47,7 @@ export function VerificationView({
   onBack,
   onUpdated,
 }: VerificationViewProps) {
-  const { t, translateServerMessage } = useI18n();
+  const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
   const existing = investor.verification;
 
   const [avatarUrl, setAvatarUrl] = useState<string>(investor.avatarUrl || '');
@@ -72,6 +72,26 @@ export function VerificationView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [editingVerified, setEditingVerified] = useState(false);
+
+  useEffect(() => {
+    if (investor.kycStatus === 'verified') {
+      setEditingVerified(false);
+    }
+    if (investor.avatarUrl) {
+      setAvatarUrl(investor.avatarUrl);
+    }
+    if (existing) {
+      setDocumentType(existing.documentType || 'National ID');
+      setDocumentNumber(existing.documentNumber || '');
+      setFrontImageUrl(existing.frontImageUrl || '');
+      setBackOrSelfieUrl(existing.backOrSelfieUrl || '');
+      setSourceOfFunds(existing.sourceOfFunds || '');
+      setAnnualCapacity(existing.annualCapacity || '');
+      setFinancialProofUrl(existing.financialProofUrl || '');
+      setFinancialProofNote(existing.financialProofNote || '');
+    }
+  }, [investor.kycStatus, investor.avatarUrl, existing]);
 
   const handleImagePick = async (
     e: ChangeEvent<HTMLInputElement>,
@@ -127,6 +147,7 @@ export function VerificationView({
         financialProofNote: financialProofNote.trim() || undefined,
       });
       onUpdated(res.investor);
+      setEditingVerified(false);
       setSuccessMsg(t.verification.successMsg);
     } catch (err) {
       setError(
@@ -184,7 +205,7 @@ export function VerificationView({
               <ShieldAlert className="w-5 h-5 text-[#2563EB] dark:text-[#60A5FA]" />
             )}
           </div>
-          <div className="text-xs space-y-1">
+          <div className="text-xs space-y-1 flex-1 min-w-0">
             <p className="font-semibold">
               {investor.kycStatus === 'verified'
                 ? t.verification.statusVerifiedTitle
@@ -206,7 +227,77 @@ export function VerificationView({
           </div>
         </div>
 
+        {investor.kycStatus === 'verified' && !editingVerified ? (
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-white dark:bg-[#111827] p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399] flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#111827] dark:text-[#F8FAFC]">
+                    {t.verification.approvedLockedTitle}
+                  </p>
+                  <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8]">
+                    {t.verification.approvedLockedDesc}
+                  </p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399] text-[10px] font-bold uppercase shrink-0">
+                {t.enums.kycStatuses.verified}
+              </span>
+            </div>
+
+            {existing && (
+              <div className="rounded-xl bg-[#F9FAFB] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] p-3 space-y-1.5 text-[11px]">
+                <p className="font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                  {t.enums.docTypes[existing.documentType] ?? existing.documentType} ·{' '}
+                  <span className="font-mono" dir="ltr">
+                    {existing.documentNumber}
+                  </span>
+                </p>
+                {existing.reviewedBy && (
+                  <p className="text-[#4B5563] dark:text-[#CBD5E1]">
+                    {fmt(t.verification.reviewedByLabel, {
+                      reviewer: existing.reviewedBy,
+                    })}
+                    {existing.reviewedAt
+                      ? ` · ${formatDateTime(existing.reviewedAt)}`
+                      : ''}
+                  </p>
+                )}
+                {existing.reviewNote && (
+                  <p className="text-[#6B7280] dark:text-[#94A3B8] italic">
+                    “{existing.reviewNote}”
+                  </p>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setEditingVerified(true)}
+              className="w-full h-10 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-[#F9FAFB] dark:bg-[#1E293B] text-[#111827] dark:text-[#F8FAFC] text-xs font-semibold cursor-pointer"
+            >
+              {t.verification.updateDocumentsBtn}
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {investor.kycStatus === 'verified' && editingVerified && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingVerified(false);
+                  setError(null);
+                }}
+                className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
+              >
+                {t.verification.cancelUpdateBtn}
+              </button>
+            </div>
+          )}
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3">
             <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
               {t.verification.step1Title}
@@ -475,6 +566,7 @@ export function VerificationView({
                 : t.verification.submitRecordsBtn}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

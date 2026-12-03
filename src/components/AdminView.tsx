@@ -1,5 +1,16 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from 'react';
+import {
+  AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
   BadgeCheck,
@@ -7,6 +18,7 @@ import {
   Building2,
   CalendarPlus,
   Check,
+  CheckCircle2,
   Coins,
   Cpu,
   Download,
@@ -28,6 +40,7 @@ import {
   UserPlus,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   advanceAllRentalsCycle,
@@ -80,6 +93,7 @@ import type {
   SiteConfig,
   SupportTicketStatus,
   UserRole,
+  WalletTransaction,
 } from '../types.ts';
 import { CountrySelectField, PhoneDialInputField } from './CountryPhonePicker.tsx';
 import { LanguageSelector } from './LanguageSelector.tsx';
@@ -90,6 +104,36 @@ interface AdminViewProps {
   loading: boolean;
   onRefresh: () => Promise<void>;
   onSystemRefresh?: () => Promise<void>;
+  onUpdateAdminData?: Dispatch<SetStateAction<AdminOverviewData | null>>;
+  onSyncInvestor?: (user: InvestorProfile) => void;
+}
+
+function recomputeAdminSummary(next: AdminOverviewData): AdminOverviewData {
+  const pendingDeposits = next.pendingTransactions.filter((tx) => tx.type === 'deposit');
+  const pendingWithdrawals = next.pendingTransactions.filter((tx) => tx.type === 'withdraw');
+  const pendingKycCount = next.users.filter((u) => u.kycStatus === 'pending').length;
+  const pendingPasswordResetsCount = next.passwordResetRequests.filter(
+    (r) => r.status === 'pending'
+  ).length;
+  const openSupportTicketsCount = next.supportTickets.filter(
+    (t) => t.status === 'open' || t.status === 'in_progress'
+  ).length;
+  const activeRentalsCount = next.rentals.filter((r) => r.status === 'active').length;
+
+  return {
+    ...next,
+    summary: {
+      ...next.summary,
+      pendingDepositsCount: pendingDeposits.length,
+      pendingDepositVolume: pendingDeposits.reduce((s, t) => s + t.amount, 0),
+      pendingWithdrawalsCount: pendingWithdrawals.length,
+      pendingWithdrawalVolume: pendingWithdrawals.reduce((s, t) => s + t.amount, 0),
+      pendingKycCount,
+      pendingPasswordResetsCount,
+      openSupportTicketsCount,
+      activeRentalsCount,
+    },
+  };
 }
 
 type AdminTab = 'transfers' | 'kyc' | 'support' | 'users' | 'fleet' | 'cms';
@@ -133,18 +177,29 @@ export function AdminView({
   loading,
   onRefresh,
   onSystemRefresh,
+  onUpdateAdminData,
+  onSyncInvestor,
 }: AdminViewProps) {
   const { t, fmt, formatDateTime, translateServerMessage } = useI18n();
   const [tab, setTab] = useState<AdminTab>(getInitialAdminTab);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
+  const [kycFilter, setKycFilter] = useState<'all' | 'pending' | 'verified' | 'rejected'>('all');
+  const [reReviewKycIds, setReReviewKycIds] = useState<Record<string, boolean>>({});
+  const [sessionReviewedTxs, setSessionReviewedTxs] = useState<Record<string, WalletTransaction>>({});
+  const [txLedgerFilter, setTxLedgerFilter] = useState<'all' | 'pending' | 'completed' | 'rejected'>('all');
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [fleetSearch, setFleetSearch] = useState('');
   const [fleetVisible, setFleetVisible] = useState(24);
   const [previewImg, setPreviewImg] = useState<{ title: string; url: string } | null>(
     null
   );
+  const siteDirtyRef = useRef(false);
+  const supportScrollRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // User search & CRUD modals
   const [userSearch, setUserSearch] = useState('');
@@ -260,6 +315,13 @@ export function AdminView({
     }
   }, [canManageDownwardUsers, tab]);
 
+  const patchAdminData = useCallback(
+    (updater: (prev: AdminOverviewData) => AdminOverviewData) => {
+      onUpdateAdminData?.((prev) => (prev ? recomputeAdminSummary(updater(prev)) : prev));
+    },
+    [onUpdateAdminData]
+  );
+
   const syncAll = useCallback(async () => {
     if (onSystemRefresh) {
       await onSystemRefresh();
@@ -270,7 +332,33 @@ export function AdminView({
 
   const clearStatus = () => {
     setError(null);
+    setModalError(null);
     setFeedback(null);
+  };
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => {
+      setFeedback((cur) => (cur === feedback ? null : cur));
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  useEffect(() => {
+    if (!confirmDeleteKey) return;
+    const timer = window.setTimeout(() => {
+      setConfirmDeleteKey((cur) => (cur === confirmDeleteKey ? null : cur));
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteKey]);
+
+  const runWithDeleteConfirm = async (key: string, fn: () => Promise<void>) => {
+    if (confirmDeleteKey !== key) {
+      setConfirmDeleteKey(key);
+      return;
+    }
+    setConfirmDeleteKey(null);
+    await fn();
   };
 
   const getErr = (err: unknown, fallback: string) =>
@@ -295,10 +383,10 @@ export function AdminView({
   );
 
   useEffect(() => {
-    if (data?.siteConfig && !siteDraft) {
+    if (data?.siteConfig && !siteDirtyRef.current) {
       setSiteDraft(data.siteConfig);
     }
-  }, [data?.siteConfig, siteDraft]);
+  }, [data?.siteConfig]);
 
   useEffect(() => {
     if (data?.cryptoCoins && data.cryptoCoins.length > 0 && !coinAddress) {
@@ -313,10 +401,19 @@ export function AdminView({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (previewImg) setPreviewImg(null);
-      else if (robotModalOpen) setRobotModalOpen(false);
-      else if (editingUser) setEditingUser(null);
-      else if (pwResetModal) setPwResetModal(null);
-      else if (showCreateUser) setShowCreateUser(false);
+      else if (robotModalOpen) {
+        setModalError(null);
+        setRobotModalOpen(false);
+      } else if (editingUser) {
+        setModalError(null);
+        setEditingUser(null);
+      } else if (pwResetModal) {
+        setModalError(null);
+        setPwResetModal(null);
+      } else if (showCreateUser) {
+        setModalError(null);
+        setShowCreateUser(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -449,18 +546,35 @@ export function AdminView({
 
   const handleTxReview = async (txId: string, action: 'approve' | 'reject') => {
     setBusyId(txId);
+    setBusyAction(action);
     clearStatus();
     try {
-      await reviewAdminTransaction(txId, {
+      const res = await reviewAdminTransaction(txId, {
         action,
         adminNote: noteById[txId]?.trim() || undefined,
       });
-      await syncAll();
+      setSessionReviewedTxs((prev) => ({ ...prev, [txId]: res.transaction }));
+      setNoteById((prev) => {
+        const next = { ...prev };
+        delete next[txId];
+        return next;
+      });
+      patchAdminData((prev) => ({
+        ...prev,
+        pendingTransactions: prev.pendingTransactions.filter((t) => t.id !== txId),
+        allTransactions: prev.allTransactions.map((t) =>
+          t.id === txId ? res.transaction : t
+        ),
+        users: prev.users.map((u) => (u.id === res.investor.id ? res.investor : u)),
+      }));
+      onSyncInvestor?.(res.investor);
       setFeedback(action === 'approve' ? t.admin.fbTxApproved : t.admin.fbTxRejected);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
@@ -469,8 +583,18 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminTransaction(txId);
-      await syncAll();
+      setSessionReviewedTxs((prev) => {
+        const next = { ...prev };
+        delete next[txId];
+        return next;
+      });
+      patchAdminData((prev) => ({
+        ...prev,
+        pendingTransactions: prev.pendingTransactions.filter((t) => t.id !== txId),
+        allTransactions: prev.allTransactions.filter((t) => t.id !== txId),
+      }));
       setFeedback(t.admin.fbTxDeleted);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -480,18 +604,35 @@ export function AdminView({
 
   const handleKycReview = async (userId: string, action: 'approve' | 'reject') => {
     setBusyId(userId);
+    setBusyAction(action);
     clearStatus();
     try {
-      await reviewUserKyc(userId, {
+      const res = await reviewUserKyc(userId, {
         action,
         reviewNote: noteById[userId]?.trim() || undefined,
       });
-      await syncAll();
+      setNoteById((prev) => {
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
+      setReReviewKycIds((prev) => {
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === userId ? res.user : u)),
+      }));
+      onSyncInvestor?.(res.user);
       setFeedback(action === 'approve' ? t.admin.fbKycApproved : t.admin.fbKycDeclined);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
+      setBusyAction(null);
     }
   };
 
@@ -499,9 +640,14 @@ export function AdminView({
     setBusyId(userId);
     clearStatus();
     try {
-      await updateUserRole(userId, { role });
-      await syncAll();
+      const res = await updateUserRole(userId, { role });
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === userId ? res.user : u)),
+      }));
+      onSyncInvestor?.(res.user);
       setFeedback(fmt(t.admin.fbRoleUpdated, { role: t.enums.roles[role] }));
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -516,11 +662,16 @@ export function AdminView({
     setBusyId(userId);
     clearStatus();
     try {
-      await updateUserRole(userId, { accountStatus: nextStatus });
-      await syncAll();
+      const res = await updateUserRole(userId, { accountStatus: nextStatus });
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === userId ? res.user : u)),
+      }));
+      onSyncInvestor?.(res.user);
       setFeedback(
         fmt(t.admin.fbStatusUpdated, { status: t.enums.accountStatuses[nextStatus] })
       );
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -531,9 +682,10 @@ export function AdminView({
   const handleCreateUser = async (e: FormEvent) => {
     e.preventDefault();
     setBusyId('create-user');
-    clearStatus();
+    setModalError(null);
+    setFeedback(null);
     try {
-      await createAdminUser({
+      const res = await createAdminUser({
         fullName: newUserFullName.trim(),
         email: newUserEmail.trim(),
         password: newUserPassword,
@@ -550,11 +702,18 @@ export function AdminView({
       setNewUserPassword('');
       setNewUserPhone('');
       setNewUserCountry('');
+      setNewUserRole('investor');
+      setNewUserDepartment('Finance Department');
+      setNewUserKyc('verified');
       setNewUserBalance('0');
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        users: [res.user, ...prev.users.filter((u) => u.id !== res.user.id)],
+      }));
       setFeedback(t.admin.fbUserCreated);
+      void syncAll();
     } catch (err) {
-      setError(getErr(err, t.common.retry));
+      setModalError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -564,9 +723,10 @@ export function AdminView({
     e.preventDefault();
     if (!editingUser) return;
     setBusyId(editingUser.id);
-    clearStatus();
+    setModalError(null);
+    setFeedback(null);
     try {
-      await updateAdminUser(editingUser.id, {
+      const res = await updateAdminUser(editingUser.id, {
         fullName: editFullName.trim(),
         phone: editPhone.trim(),
         companyName: editCompany.trim(),
@@ -584,10 +744,15 @@ export function AdminView({
         doubleYieldDays: Number(editBoostDays) > 0 ? Number(editBoostDays) : undefined,
       });
       setEditingUser(null);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === res.user.id ? res.user : u)),
+      }));
+      onSyncInvestor?.(res.user);
       setFeedback(t.admin.fbUserUpdated);
+      void syncAll();
     } catch (err) {
-      setError(getErr(err, t.common.retry));
+      setModalError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -597,19 +762,28 @@ export function AdminView({
     e.preventDefault();
     if (!pwResetModal) return;
     setBusyId('tech-pw-reset');
-    clearStatus();
+    setModalError(null);
+    setFeedback(null);
     try {
       const res = await resetUserPasswordByTech(pwResetModal.user.id, {
         newPassword: techNewPw,
         resolutionNote: techResetNote.trim() || undefined,
       });
+      const reqId = pwResetModal.requestId;
       setPwResetModal(null);
       setTechNewPw('');
       setTechResetNote('');
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === res.user.id ? res.user : u)),
+        passwordResetRequests: prev.passwordResetRequests.map((r) =>
+          r.id === reqId || r.investorId === res.user.id ? { ...r, status: 'resolved' } : r
+        ),
+      }));
       setFeedback(fmt(t.admin.fbPwResetApplied, { name: res.user.fullName }));
+      void syncAll();
     } catch (err) {
-      setError(getErr(err, t.common.retry));
+      setModalError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -620,8 +794,12 @@ export function AdminView({
     clearStatus();
     try {
       await dismissPasswordResetRequest(reqId);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        passwordResetRequests: prev.passwordResetRequests.filter((r) => r.id !== reqId),
+      }));
       setFeedback(t.admin.fbPwTicketClosed);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -634,8 +812,12 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminUser(u.id);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        users: prev.users.filter((item) => item.id !== u.id),
+      }));
       setFeedback(fmt(t.admin.fbUserDeleted, { name: u.fullName }));
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -646,7 +828,8 @@ export function AdminView({
   const handleSaveRobot = async (e: FormEvent) => {
     e.preventDefault();
     setBusyId('robot-save');
-    clearStatus();
+    setModalError(null);
+    setFeedback(null);
     try {
       const payload = {
         name: rName.trim(),
@@ -664,16 +847,24 @@ export function AdminView({
         imageUrl: rImageUrl.trim(),
       };
       if (editingRobot) {
-        await updateAdminRobot(editingRobot.id, payload);
+        const res = await updateAdminRobot(editingRobot.id, payload);
+        patchAdminData((prev) => ({
+          ...prev,
+          robots: prev.robots.map((r) => (r.id === res.robot.id ? res.robot : r)),
+        }));
         setFeedback(fmt(t.admin.fbRobotUpdated, { name: payload.name }));
       } else {
-        await createAdminRobot(payload);
+        const res = await createAdminRobot(payload);
+        patchAdminData((prev) => ({
+          ...prev,
+          robots: [res.robot, ...prev.robots],
+        }));
         setFeedback(fmt(t.admin.fbRobotAdded, { name: payload.name }));
       }
       setRobotModalOpen(false);
-      await syncAll();
+      void syncAll();
     } catch (err) {
-      setError(getErr(err, t.common.retry));
+      setModalError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
@@ -684,8 +875,12 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminRobot(id);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        robots: prev.robots.filter((r) => r.id !== id),
+      }));
       setFeedback(t.admin.fbRobotDeleted);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -700,9 +895,13 @@ export function AdminView({
     setBusyId(rentalId);
     clearStatus();
     try {
-      await updateAdminRental(rentalId, payload);
-      await syncAll();
+      const res = await updateAdminRental(rentalId, payload);
+      patchAdminData((prev) => ({
+        ...prev,
+        rentals: prev.rentals.map((r) => (r.id === res.rental.id ? res.rental : r)),
+      }));
       setFeedback(t.admin.fbRentalUpdated);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -715,8 +914,12 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminRental(rentalId);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        rentals: prev.rentals.filter((r) => r.id !== rentalId),
+      }));
       setFeedback(t.admin.fbRentalDeleted);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -744,27 +947,37 @@ export function AdminView({
     clearStatus();
     try {
       if (editingDispatch) {
-        await updateAdminDispatch(editingDispatch.id, {
+        const res = await updateAdminDispatch(editingDispatch.id, {
           category: dispCategory,
           title: dispTitle.trim(),
           summary: dispSummary.trim(),
           imageUrl: dispImageUrl.trim() || undefined,
         });
         setEditingDispatch(null);
+        patchAdminData((prev) => ({
+          ...prev,
+          dispatches: prev.dispatches.map((d) =>
+            d.id === res.dispatch.id ? res.dispatch : d
+          ),
+        }));
         setFeedback(t.admin.fbDispatchUpdated);
       } else {
-        await publishFleetDispatch({
+        const res = await publishFleetDispatch({
           category: dispCategory,
           title: dispTitle.trim(),
           summary: dispSummary.trim(),
           imageUrl: dispImageUrl.trim() || undefined,
         });
+        patchAdminData((prev) => ({
+          ...prev,
+          dispatches: [res.dispatch, ...prev.dispatches],
+        }));
         setFeedback(t.admin.fbDispatchPublished);
       }
       setDispTitle('');
       setDispSummary('');
       setDispImageUrl('');
-      await syncAll();
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -777,13 +990,22 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminDispatch(id);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        dispatches: prev.dispatches.filter((d) => d.id !== id),
+      }));
       setFeedback(t.admin.fbDispatchDeleted);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
       setBusyId(null);
     }
+  };
+
+  const updateSiteDraft = (next: SiteConfig) => {
+    siteDirtyRef.current = true;
+    setSiteDraft(next);
   };
 
   const handleSaveSiteConfig = async (e: FormEvent) => {
@@ -794,9 +1016,11 @@ export function AdminView({
     clearStatus();
     try {
       const res = await updateSiteConfig(target);
+      siteDirtyRef.current = false;
       setSiteDraft(res.siteConfig);
-      await syncAll();
+      patchAdminData((prev) => ({ ...prev, siteConfig: res.siteConfig }));
       setFeedback(t.admin.fbSiteSaved);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -809,7 +1033,7 @@ export function AdminView({
     setBusyId('crypto-net');
     clearStatus();
     try {
-      await updateCryptoNetwork({
+      const res = await updateCryptoNetwork({
         symbol: coinSymbol,
         networkCode,
         depositAddress: coinAddress.trim(),
@@ -818,10 +1042,11 @@ export function AdminView({
         minWithdrawUsd: Number(coinMinWith),
         withdrawFeeUsd: Number(coinFee),
       });
-      await syncAll();
+      patchAdminData((prev) => ({ ...prev, cryptoCoins: res.cryptoCoins }));
       setFeedback(
         fmt(t.admin.fbCryptoSaved, { symbol: coinSymbol, networkCode })
       );
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -860,7 +1085,7 @@ export function AdminView({
     setBusyId(`support-reply-${ticketId}`);
     clearStatus();
     try {
-      await replyAdminSupportTicket(ticketId, {
+      const res = await replyAdminSupportTicket(ticketId, {
         message,
         imageUrl,
       });
@@ -870,8 +1095,18 @@ export function AdminView({
         delete next[ticketId];
         return next;
       });
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        supportTickets: prev.supportTickets.map((item) =>
+          item.id === ticketId ? res.ticket : item
+        ),
+      }));
+      window.setTimeout(() => {
+        const el = supportScrollRefs.current[ticketId];
+        if (el) el.scrollTop = el.scrollHeight;
+      }, 60);
       setFeedback(t.admin.fbSupportReplySent);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -886,13 +1121,19 @@ export function AdminView({
     setBusyId(`support-status-${ticketId}`);
     clearStatus();
     try {
-      await updateAdminSupportTicketStatus(ticketId, { status });
-      await syncAll();
+      const res = await updateAdminSupportTicketStatus(ticketId, { status });
+      patchAdminData((prev) => ({
+        ...prev,
+        supportTickets: prev.supportTickets.map((item) =>
+          item.id === ticketId ? res.ticket : item
+        ),
+      }));
       setFeedback(
         fmt(t.admin.fbSupportStatusUpdated, {
           status: t.enums.supportStatuses[status],
         })
       );
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -905,8 +1146,12 @@ export function AdminView({
     clearStatus();
     try {
       await deleteAdminSupportTicket(ticketId);
-      await syncAll();
+      patchAdminData((prev) => ({
+        ...prev,
+        supportTickets: prev.supportTickets.filter((item) => item.id !== ticketId),
+      }));
       setFeedback(t.admin.fbSupportDeleted);
+      void syncAll();
     } catch (err) {
       setError(getErr(err, t.common.retry));
     } finally {
@@ -916,10 +1161,57 @@ export function AdminView({
 
   const summary = data?.summary;
   const pendingTx = data?.pendingTransactions ?? [];
+  const visibleFinanceQueue = useMemo(() => {
+    const byId = new Map<string, WalletTransaction>();
+    for (const tx of pendingTx) {
+      byId.set(tx.id, tx);
+    }
+    for (const tx of Object.values(sessionReviewedTxs)) {
+      byId.set(tx.id, tx);
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [pendingTx, sessionReviewedTxs]);
+
   const allTx = data?.allTransactions ?? [];
-  const kycUsers = (data?.users ?? []).filter(
-    (u) => u.kycStatus === 'pending' || u.verification
+  const filteredLedgerTxs = useMemo(() => {
+    if (txLedgerFilter === 'all') return allTx;
+    return allTx.filter((tx) => tx.status === txLedgerFilter);
+  }, [allTx, txLedgerFilter]);
+
+  const kycUsers = useMemo(
+    () =>
+      (data?.users ?? [])
+        .filter((u) => u.kycStatus === 'pending' || u.verification)
+        .sort((a, b) => {
+          const order = { pending: 0, rejected: 1, verified: 2, unverified: 3 };
+          const diff = order[a.kycStatus] - order[b.kycStatus];
+          if (diff !== 0) return diff;
+          return (b.verification?.submittedAt ?? b.createdAt).localeCompare(
+            a.verification?.submittedAt ?? a.createdAt
+          );
+        }),
+    [data?.users]
   );
+
+  const kycCounts = useMemo(
+    () => ({
+      all: kycUsers.length,
+      pending: kycUsers.filter((u) => u.kycStatus === 'pending').length,
+      verified: kycUsers.filter((u) => u.kycStatus === 'verified').length,
+      rejected: kycUsers.filter((u) => u.kycStatus === 'rejected').length,
+    }),
+    [kycUsers]
+  );
+
+  const filteredKycUsers = useMemo(() => {
+    if (kycFilter === 'all') return kycUsers;
+    return kycUsers.filter((u) => u.kycStatus === kycFilter);
+  }, [kycUsers, kycFilter]);
+
   const allUsers = data?.users ?? [];
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -1093,17 +1385,43 @@ export function AdminView({
           ))}
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:text-red-200"
-          >
-            {error}
-          </div>
-        )}
-        {feedback && (
-          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-100">
-            {feedback}
+        {(error || feedback) && (
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[398px] space-y-2 pointer-events-auto">
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/95 dark:bg-red-950/95 backdrop-blur-md px-3.5 py-2.5 text-xs font-medium text-red-800 dark:text-red-200 shadow-lg flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
+                  <span>{error}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label={t.common.close}
+                  className="text-red-700 dark:text-red-300 shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            {feedback && (
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/95 dark:bg-emerald-950/95 backdrop-blur-md px-3.5 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-100 shadow-lg flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#059669] dark:text-[#34D399]" />
+                  <span>{feedback}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFeedback(null)}
+                  aria-label={t.common.close}
+                  className="text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1116,7 +1434,7 @@ export function AdminView({
                 {t.admin.financeReadonlyNotice}
               </div>
             )}
-            {pendingTx.length === 0 ? (
+            {visibleFinanceQueue.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
                   {t.admin.allTransfersReviewedTitle}
@@ -1126,13 +1444,21 @@ export function AdminView({
                 </p>
               </div>
             ) : (
-              pendingTx.map((tx) => {
+              visibleFinanceQueue.map((tx) => {
                 const isDeposit = tx.type === 'deposit';
                 const busy = busyId === tx.id;
+                const isPending = tx.status === 'pending';
+                const isApproved = tx.status === 'completed';
                 return (
                   <div
                     key={tx.id}
-                    className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3"
+                    className={`rounded-2xl border bg-white dark:bg-[#111827] p-4 space-y-3 ${
+                      isApproved
+                        ? 'border-emerald-200 dark:border-emerald-900'
+                        : tx.status === 'rejected'
+                          ? 'border-red-200 dark:border-red-900'
+                          : 'border-[#E5E7EB] dark:border-[#1E293B]'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1205,39 +1531,80 @@ export function AdminView({
                       )}
                     </div>
 
-                    {canApproveFinance && (
-                      <>
-                        <input
-                          type="text"
-                          value={noteById[tx.id] ?? ''}
-                          onChange={(e) =>
-                            setNoteById((prev) => ({ ...prev, [tx.id]: e.target.value }))
-                          }
-                          placeholder={t.admin.optionalNotePlaceholder}
-                          className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
-                        />
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleTxReview(tx.id, 'reject')}
-                            className="h-10 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>{t.admin.reject}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleTxReview(tx.id, 'approve')}
-                            className="h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{t.admin.approve}</span>
-                          </button>
+                    {!isPending ? (
+                      <div
+                        className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold ${
+                          isApproved
+                            ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/80 dark:bg-emerald-950/50 text-[#059669] dark:text-[#34D399]'
+                            : 'border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {isApproved ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <XCircle className="w-4 h-4 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate">
+                              {isApproved
+                                ? t.admin.txApprovedStateTitle
+                                : t.admin.txRejectedStateTitle}
+                            </p>
+                            {tx.adminNote && (
+                              <p className="text-[10.5px] font-normal opacity-90 truncate">
+                                “{tx.adminNote}”
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </>
+                        <span className="font-mono text-[10px] uppercase shrink-0">
+                          {t.enums.txStatuses[tx.status]}
+                        </span>
+                      </div>
+                    ) : (
+                      canApproveFinance && (
+                        <>
+                          <input
+                            type="text"
+                            value={noteById[tx.id] ?? ''}
+                            onChange={(e) =>
+                              setNoteById((prev) => ({ ...prev, [tx.id]: e.target.value }))
+                            }
+                            placeholder={t.admin.optionalNotePlaceholder}
+                            className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                          />
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleTxReview(tx.id, 'reject')}
+                              className="h-10 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>
+                                {busy && busyAction === 'reject'
+                                  ? t.admin.rejecting
+                                  : t.admin.reject}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleTxReview(tx.id, 'approve')}
+                              className="h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>
+                                {busy && busyAction === 'approve'
+                                  ? t.admin.approving
+                                  : t.admin.approve}
+                              </span>
+                            </button>
+                          </div>
+                        </>
+                      )
                     )}
                   </div>
                 );
@@ -1247,61 +1614,160 @@ export function AdminView({
             {/* Full System Transaction Ledger */}
             {allTx.length > 0 && (
               <div className="space-y-2 pt-2">
-                <h2 className="text-xs font-semibold text-[#6B7280] dark:text-[#94A3B8] uppercase tracking-wider">
-                  {fmt(t.admin.systemLedger, { count: allTx.length })}
-                </h2>
-                <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] divide-y divide-[#F3F4F6] dark:divide-[#1E293B]">
-                  {allTx.slice(0, 20).map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold text-[#6B7280] dark:text-[#94A3B8] uppercase tracking-wider">
+                    {fmt(t.admin.systemLedger, { count: filteredLedgerTxs.length })}
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(
+                    [
+                      ['all', fmt(t.admin.filterAll, { count: allTx.length })],
+                      [
+                        'pending',
+                        fmt(t.admin.filterPending, {
+                          count: allTx.filter((tItem) => tItem.status === 'pending').length,
+                        }),
+                      ],
+                      [
+                        'completed',
+                        fmt(t.admin.filterApproved, {
+                          count: allTx.filter((tItem) => tItem.status === 'completed').length,
+                        }),
+                      ],
+                      [
+                        'rejected',
+                        fmt(t.admin.filterRejected, {
+                          count: allTx.filter((tItem) => tItem.status === 'rejected').length,
+                        }),
+                      ],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setTxLedgerFilter(key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold whitespace-nowrap cursor-pointer ${
+                        txLedgerFilter === key
+                          ? 'bg-[#111827] dark:bg-[#2563EB] text-white'
+                          : 'bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-[#94A3B8]'
+                      }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
-                          {tx.investorName || truncateAddress(tx.investorId)} · {tx.reference}
-                        </p>
-                        <p className="text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
-                          {t.enums.txTypes[tx.type]} · {t.enums.txStatuses[tx.status]}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono tabular-nums font-semibold text-[#111827] dark:text-[#F8FAFC]">
-                          {formatUsd(tx.amount)}
-                        </span>
-                        {isMaster && (
-                          <button
-                            type="button"
-                            disabled={busyId === tx.id}
-                            onClick={() => handleDeleteTx(tx.id)}
-                            aria-label={t.common.delete}
-                            className="w-8 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                      {label}
+                    </button>
                   ))}
+                </div>
+
+                <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] divide-y divide-[#F3F4F6] dark:divide-[#1E293B]">
+                  {filteredLedgerTxs.slice(0, 25).map((tx) => {
+                    const delKey = `tx-${tx.id}`;
+                    const confirming = confirmDeleteKey === delKey;
+                    return (
+                      <div
+                        key={tx.id}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-[#111827] dark:text-[#F8FAFC] truncate">
+                            {tx.investorName || truncateAddress(tx.investorId)} · {tx.reference}
+                          </p>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#6B7280] dark:text-[#94A3B8]">
+                            <span>{t.enums.txTypes[tx.type]}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase ${
+                                tx.status === 'completed'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399]'
+                                  : tx.status === 'pending'
+                                    ? 'bg-amber-50 dark:bg-amber-950/60 text-[#D97706] dark:text-[#FBBF24]'
+                                    : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                              }`}
+                            >
+                              {t.enums.txStatuses[tx.status]}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono tabular-nums font-semibold text-[#111827] dark:text-[#F8FAFC]">
+                            {formatUsd(tx.amount)}
+                          </span>
+                          {isMaster && (
+                            <button
+                              type="button"
+                              disabled={busyId === tx.id}
+                              onClick={() =>
+                                void runWithDeleteConfirm(delKey, () => handleDeleteTx(tx.id))
+                              }
+                              aria-label={t.common.delete}
+                              className={`h-8 rounded-lg border flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer transition-colors ${
+                                confirming
+                                  ? 'px-2 border-red-600 bg-red-600 text-white'
+                                  : 'w-8 border-[#E5E7EB] dark:border-[#334155] text-red-600 dark:text-red-400'
+                              }`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              {confirming && <span>{t.admin.confirmDeleteTap}</span>}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </div>
         ) : tab === 'kyc' ? (
           <div className="space-y-3">
-            {kycUsers.length === 0 ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  ['all', fmt(t.admin.filterAll, { count: kycCounts.all })],
+                  ['pending', fmt(t.admin.filterPending, { count: kycCounts.pending })],
+                  ['verified', fmt(t.admin.filterApproved, { count: kycCounts.verified })],
+                  ['rejected', fmt(t.admin.filterDeclined, { count: kycCounts.rejected })],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setKycFilter(key)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold whitespace-nowrap cursor-pointer ${
+                    kycFilter === key
+                      ? 'bg-[#111827] dark:bg-[#2563EB] text-white'
+                      : 'bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-[#94A3B8]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {filteredKycUsers.length === 0 ? (
               <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]">
                   {t.admin.noKycRecords}
                 </p>
               </div>
             ) : (
-              kycUsers.map((u) => {
+              filteredKycUsers.map((u) => {
                 const v = u.verification;
                 const busy = busyId === u.id;
+                const isVerified = u.kycStatus === 'verified';
+                const isRejected = u.kycStatus === 'rejected';
+                const isReReviewing = Boolean(reReviewKycIds[u.id]);
+                const showConfirmedState = (isVerified || isRejected) && !isReReviewing;
+
                 return (
                   <div
                     key={u.id}
-                    className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 space-y-3"
+                    className={`rounded-2xl border bg-white dark:bg-[#111827] p-4 space-y-3 ${
+                      isVerified
+                        ? 'border-emerald-200 dark:border-emerald-900'
+                        : isRejected
+                          ? 'border-red-200 dark:border-red-900'
+                          : 'border-[#E5E7EB] dark:border-[#1E293B]'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1328,15 +1794,16 @@ export function AdminView({
                         </div>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase ${
-                          u.kycStatus === 'verified'
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase inline-flex items-center gap-1 shrink-0 ${
+                          isVerified
                             ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#059669] dark:text-[#34D399]'
                             : u.kycStatus === 'pending'
                               ? 'bg-amber-50 dark:bg-amber-950/60 text-[#D97706] dark:text-[#FBBF24]'
                               : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
                         }`}
                       >
-                        {t.enums.kycStatuses[u.kycStatus]}
+                        {isVerified && <BadgeCheck className="w-3 h-3" />}
+                        <span>{t.enums.kycStatuses[u.kycStatus]}</span>
                       </span>
                     </div>
 
@@ -1410,35 +1877,110 @@ export function AdminView({
                       </div>
                     )}
 
-                    <input
-                      type="text"
-                      value={noteById[u.id] ?? ''}
-                      onChange={(e) =>
-                        setNoteById((prev) => ({ ...prev, [u.id]: e.target.value }))
-                      }
-                      placeholder={t.admin.reviewerNotePlaceholder}
-                      className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
-                    />
+                    {showConfirmedState ? (
+                      <div
+                        className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 text-xs ${
+                          isVerified
+                            ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/80 dark:bg-emerald-950/50 text-[#059669] dark:text-[#34D399]'
+                            : 'border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          {isVerified ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold truncate">
+                              {isVerified
+                                ? t.admin.kycApprovedStateTitle
+                                : t.admin.kycRejectedStateTitle}
+                            </p>
+                            {(v?.reviewedBy || v?.reviewedAt) && (
+                              <p className="text-[10.5px] opacity-90 truncate">
+                                {v?.reviewedBy
+                                  ? fmt(t.verification.reviewedByLabel, {
+                                      reviewer: v.reviewedBy,
+                                    })
+                                  : ''}
+                                {v?.reviewedBy && v?.reviewedAt ? ' · ' : ''}
+                                {v?.reviewedAt ? formatDateTime(v.reviewedAt) : ''}
+                              </p>
+                            )}
+                            {v?.reviewNote && (
+                              <p className="text-[10.5px] italic opacity-90 truncate">
+                                “{v.reviewNote}”
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleKycReview(u.id, 'reject')}
-                        className="h-9 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
-                      >
-                        {t.admin.declineKyc}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleKycReview(u.id, 'approve')}
-                        className="h-9 rounded-xl bg-[#059669] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <BadgeCheck className="w-3.5 h-3.5" />
-                        <span>{t.admin.verifyInvestor}</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReReviewKycIds((prev) => ({ ...prev, [u.id]: true }))
+                          }
+                          className="px-2.5 py-1 rounded-lg border border-current/30 bg-white/80 dark:bg-[#0F172A]/80 text-[10.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          {t.admin.kycChangeDecisionBtn}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={noteById[u.id] ?? ''}
+                          onChange={(e) =>
+                            setNoteById((prev) => ({ ...prev, [u.id]: e.target.value }))
+                          }
+                          placeholder={t.admin.reviewerNotePlaceholder}
+                          className="w-full h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
+                        />
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleKycReview(u.id, 'reject')}
+                            className="h-9 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                          >
+                            {busy && busyAction === 'reject'
+                              ? t.admin.declining
+                              : t.admin.declineKyc}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleKycReview(u.id, 'approve')}
+                            className="h-9 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer"
+                          >
+                            <BadgeCheck className="w-3.5 h-3.5" />
+                            <span>
+                              {busy && busyAction === 'approve'
+                                ? t.admin.approving
+                                : t.admin.verifyInvestor}
+                            </span>
+                          </button>
+                        </div>
+
+                        {isReReviewing && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReReviewKycIds((prev) => {
+                                const next = { ...prev };
+                                delete next[u.id];
+                                return next;
+                              })
+                            }
+                            className="w-full h-8 rounded-lg border border-[#E5E7EB] dark:border-[#334155] text-[11px] font-semibold text-[#6B7280] dark:text-[#94A3B8] cursor-pointer"
+                          >
+                            {t.admin.kycCancelReReviewBtn}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1541,7 +2083,12 @@ export function AdminView({
                       </select>
                     </div>
 
-                    <div className="rounded-xl bg-[#F9FAFB] dark:bg-[#0B1120] border border-[#E5E7EB] dark:border-[#1E293B] p-2.5 space-y-2 max-h-60 overflow-y-auto">
+                    <div
+                      ref={(el) => {
+                        supportScrollRefs.current[tkt.id] = el;
+                      }}
+                      className="rounded-xl bg-[#F9FAFB] dark:bg-[#0B1120] border border-[#E5E7EB] dark:border-[#1E293B] p-2.5 space-y-2 max-h-60 overflow-y-auto"
+                    >
                       {tkt.messages.map((m) => (
                         <div
                           key={m.id}
@@ -1653,17 +2200,30 @@ export function AdminView({
                           <Send className="w-3.5 h-3.5" />
                           <span>{replying ? t.common.sending : t.admin.sendReplyBtn}</span>
                         </button>
-                        {canManageDownwardUsers && (
-                          <button
-                            type="button"
-                            disabled={busyId === `support-del-${tkt.id}`}
-                            onClick={() => handleDeleteSupportTicket(tkt.id)}
-                            aria-label={t.common.delete}
-                            className="h-9 px-2.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 inline-flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        {canManageDownwardUsers && (() => {
+                          const delKey = `support-${tkt.id}`;
+                          const confirming = confirmDeleteKey === delKey;
+                          return (
+                            <button
+                              type="button"
+                              disabled={busyId === `support-del-${tkt.id}`}
+                              onClick={() =>
+                                void runWithDeleteConfirm(delKey, () =>
+                                  handleDeleteSupportTicket(tkt.id)
+                                )
+                              }
+                              aria-label={t.common.delete}
+                              className={`h-9 px-2.5 rounded-xl border inline-flex items-center justify-center gap-1 text-[10.5px] font-semibold cursor-pointer ${
+                                confirming
+                                  ? 'border-red-600 bg-red-600 text-white'
+                                  : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                              }`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              {confirming && <span>{t.admin.confirmDeleteTap}</span>}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </form>
                   </div>
@@ -1777,9 +2337,9 @@ export function AdminView({
                               type="button"
                               disabled={busyId === req.id}
                               onClick={() => handleDismissPwRequest(req.id)}
-                              className="h-8 px-3 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[11px] font-semibold text-[#4B5563] dark:text-[#CBD5E1] cursor-pointer"
+                              className="h-8 px-3 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[11px] font-semibold text-[#4B5563] dark:text-[#CBD5E1] disabled:opacity-60 cursor-pointer"
                             >
-                              {t.admin.dismissBtn}
+                              {busyId === req.id ? t.common.pleaseWait : t.admin.dismissBtn}
                             </button>
                           </div>
                         )}
@@ -1954,15 +2514,30 @@ export function AdminView({
                               : t.admin.restoreBtn}
                           </button>
 
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleDeleteUser(u)}
-                            aria-label={`${t.common.delete} ${u.fullName}`}
-                            className="h-9 px-2.5 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
+                          {(() => {
+                            const delKey = `user-${u.id}`;
+                            const confirming = confirmDeleteKey === delKey;
+                            return (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void runWithDeleteConfirm(delKey, () =>
+                                    handleDeleteUser(u)
+                                  )
+                                }
+                                aria-label={`${t.common.delete} ${u.fullName}`}
+                                className={`h-9 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                  confirming
+                                    ? 'border-red-600 bg-red-600 text-white'
+                                    : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                                }`}
+                              >
+                                <Trash2 className="w-3 h-3 shrink-0" />
+                                {confirming && <span>{t.admin.confirmDeleteTap}</span>}
+                              </button>
+                            );
+                          })()}
                         </>
                       )}
                     </div>
@@ -1985,10 +2560,12 @@ export function AdminView({
                   type="button"
                   disabled={busyId === 'advance'}
                   onClick={handleAdvanceCycles}
-                  className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" />
-                  <span>{t.admin.advanceCycleBtn}</span>
+                  <span>
+                    {busyId === 'advance' ? t.common.syncing : t.admin.advanceCycleBtn}
+                  </span>
                 </button>
               </div>
             )}
@@ -2067,15 +2644,30 @@ export function AdminView({
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          disabled={busyId === robot.id}
-                          onClick={() => handleDeleteRobot(robot.id)}
-                          className="w-8 h-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-700 dark:text-red-300 cursor-pointer"
-                          aria-label={`${t.common.delete} ${robot.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {(() => {
+                          const delKey = `robot-${robot.id}`;
+                          const confirming = confirmDeleteKey === delKey;
+                          return (
+                            <button
+                              type="button"
+                              disabled={busyId === robot.id}
+                              onClick={() =>
+                                void runWithDeleteConfirm(delKey, () =>
+                                  handleDeleteRobot(robot.id)
+                                )
+                              }
+                              className={`h-8 rounded-lg border flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer ${
+                                confirming
+                                  ? 'px-2 border-red-600 bg-red-600 text-white'
+                                  : 'w-8 border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                              }`}
+                              aria-label={`${t.common.delete} ${robot.name}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              {confirming && <span>{t.admin.confirmDeleteTap}</span>}
+                            </button>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
@@ -2179,14 +2771,28 @@ export function AdminView({
                                 ? t.admin.completeBtn
                                 : t.admin.reactivateBtn}
                             </button>
-                            <button
-                              type="button"
-                              disabled={busyId === r.id}
-                              onClick={() => handleDeleteRental(r.id)}
-                              className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-[10.5px] font-semibold cursor-pointer"
-                            >
-                              {t.common.delete}
-                            </button>
+                            {(() => {
+                              const delKey = `rental-${r.id}`;
+                              const confirming = confirmDeleteKey === delKey;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={busyId === r.id}
+                                  onClick={() =>
+                                    void runWithDeleteConfirm(delKey, () =>
+                                      handleDeleteRental(r.id)
+                                    )
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
+                                    confirming
+                                      ? 'border-red-600 bg-red-600 text-white'
+                                      : 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                                  }`}
+                                >
+                                  {confirming ? t.admin.confirmDeleteTap : t.common.delete}
+                                </button>
+                              );
+                            })()}
                           </div>
                         )}
                       </div>
@@ -2242,9 +2848,9 @@ export function AdminView({
                 <button
                   type="submit"
                   disabled={busyId === 'send-notif'}
-                  className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
-                  {t.admin.pushNotifBtn}
+                  {busyId === 'send-notif' ? t.common.sending : t.admin.pushNotifBtn}
                 </button>
               </form>
             )}
@@ -2269,7 +2875,7 @@ export function AdminView({
                       type="text"
                       value={activeSite.brandName}
                       onChange={(e) =>
-                        setSiteDraft({ ...activeSite, brandName: e.target.value })
+                        updateSiteDraft({ ...activeSite, brandName: e.target.value })
                       }
                       className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                     />
@@ -2282,7 +2888,7 @@ export function AdminView({
                       type="text"
                       value={activeSite.brandSubtitle}
                       onChange={(e) =>
-                        setSiteDraft({ ...activeSite, brandSubtitle: e.target.value })
+                        updateSiteDraft({ ...activeSite, brandSubtitle: e.target.value })
                       }
                       className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                     />
@@ -2297,7 +2903,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.headquartersAddress}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, headquartersAddress: e.target.value })
+                      updateSiteDraft({ ...activeSite, headquartersAddress: e.target.value })
                     }
                     placeholder="Technoparkstrasse 1, Tower A, 8005 Zurich, Switzerland"
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
@@ -2312,7 +2918,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.announcementBanner}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, announcementBanner: e.target.value })
+                      updateSiteDraft({ ...activeSite, announcementBanner: e.target.value })
                     }
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
@@ -2326,7 +2932,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.heroKicker}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, heroKicker: e.target.value })
+                      updateSiteDraft({ ...activeSite, heroKicker: e.target.value })
                     }
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
@@ -2340,7 +2946,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.heroTitle}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, heroTitle: e.target.value })
+                      updateSiteDraft({ ...activeSite, heroTitle: e.target.value })
                     }
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
@@ -2354,7 +2960,7 @@ export function AdminView({
                     rows={2}
                     value={activeSite.heroDescription}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, heroDescription: e.target.value })
+                      updateSiteDraft({ ...activeSite, heroDescription: e.target.value })
                     }
                     className="w-full p-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
@@ -2365,7 +2971,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.heroImageUrl}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, heroImageUrl: e.target.value })
+                      updateSiteDraft({ ...activeSite, heroImageUrl: e.target.value })
                     }
                     placeholder={t.admin.heroImagePlaceholder}
                     className="flex-1 h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
@@ -2378,7 +2984,7 @@ export function AdminView({
                       accept="image/*"
                       onChange={(e) =>
                         handleImageUpload(e, (url) =>
-                          setSiteDraft({ ...activeSite, heroImageUrl: url })
+                          updateSiteDraft({ ...activeSite, heroImageUrl: url })
                         )
                       }
                       className="sr-only"
@@ -2396,7 +3002,7 @@ export function AdminView({
                       step="0.1"
                       value={activeSite.referralRewardRatePct}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           referralRewardRatePct: Number(e.target.value),
                         })
@@ -2412,7 +3018,7 @@ export function AdminView({
                       type="number"
                       value={activeSite.referralDoubleYieldDays}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           referralDoubleYieldDays: Number(e.target.value),
                         })
@@ -2434,7 +3040,7 @@ export function AdminView({
                       step="0.1"
                       value={activeSite.withdrawFeePct ?? 27}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           withdrawFeePct: Number(e.target.value),
                         })
@@ -2452,7 +3058,7 @@ export function AdminView({
                       max="50"
                       value={activeSite.dailyWithdrawLimit ?? 3}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           dailyWithdrawLimit: Number(e.target.value),
                         })
@@ -2470,7 +3076,7 @@ export function AdminView({
                       max="30"
                       value={activeSite.withdrawProcessingDays ?? 2}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           withdrawProcessingDays: Number(e.target.value),
                         })
@@ -2488,7 +3094,7 @@ export function AdminView({
                       step="1"
                       value={activeSite.minWithdrawUsd ?? 50}
                       onChange={(e) =>
-                        setSiteDraft({
+                        updateSiteDraft({
                           ...activeSite,
                           minWithdrawUsd: Number(e.target.value),
                         })
@@ -2521,7 +3127,7 @@ export function AdminView({
                         onChange={(e) => {
                           const next = [...(activeSite.howItWorksSteps ?? [])];
                           next[sIdx] = { ...next[sIdx], title: e.target.value };
-                          setSiteDraft({ ...activeSite, howItWorksSteps: next });
+                          updateSiteDraft({ ...activeSite, howItWorksSteps: next });
                         }}
                         className="w-full h-8 px-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]"
                       />
@@ -2531,7 +3137,7 @@ export function AdminView({
                         onChange={(e) => {
                           const next = [...(activeSite.howItWorksSteps ?? [])];
                           next[sIdx] = { ...next[sIdx], body: e.target.value };
-                          setSiteDraft({ ...activeSite, howItWorksSteps: next });
+                          updateSiteDraft({ ...activeSite, howItWorksSteps: next });
                         }}
                         className="w-full p-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-[11px] text-[#111827] dark:text-[#F8FAFC]"
                       />
@@ -2547,7 +3153,7 @@ export function AdminView({
                     type="text"
                     value={activeSite.footerNotice}
                     onChange={(e) =>
-                      setSiteDraft({ ...activeSite, footerNotice: e.target.value })
+                      updateSiteDraft({ ...activeSite, footerNotice: e.target.value })
                     }
                     className="w-full h-9 px-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-xs text-[#111827] dark:text-[#F8FAFC]"
                   />
@@ -2556,9 +3162,9 @@ export function AdminView({
                 <button
                   type="submit"
                   disabled={busyId === 'site-cfg'}
-                  className="w-full h-10 rounded-xl bg-[#059669] text-white text-xs font-semibold cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#059669] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
-                  {t.admin.publishSiteBtn}
+                  {busyId === 'site-cfg' ? t.admin.savingChanges : t.admin.publishSiteBtn}
                 </button>
               </form>
             )}
@@ -2675,9 +3281,11 @@ export function AdminView({
                 <button
                   type="submit"
                   disabled={busyId === 'crypto-net'}
-                  className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#111827] dark:bg-[#2563EB] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
-                  {fmt(t.admin.saveWalletBtn, { symbol: coinSymbol, networkCode })}
+                  {busyId === 'crypto-net'
+                    ? t.admin.savingChanges
+                    : fmt(t.admin.saveWalletBtn, { symbol: coinSymbol, networkCode })}
                 </button>
               </form>
             )}
@@ -2769,13 +3377,15 @@ export function AdminView({
               <button
                 type="submit"
                 disabled={busyId === 'dispatch'}
-                className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-10 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
               >
                 <FileCheck2 className="w-3.5 h-3.5" />
                 <span>
-                  {editingDispatch
-                    ? t.admin.updateDispatchBtn
-                    : t.admin.broadcastUpdateBtn}
+                  {busyId === 'dispatch'
+                    ? t.common.sending
+                    : editingDispatch
+                      ? t.admin.updateDispatchBtn
+                      : t.admin.broadcastUpdateBtn}
                 </span>
               </button>
             </form>
@@ -2807,17 +3417,30 @@ export function AdminView({
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
-                    {isMaster && (
-                      <button
-                        type="button"
-                        disabled={busyId === d.id}
-                        onClick={() => handleDeleteDispatch(d.id)}
-                        className="w-8 h-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 flex items-center justify-center text-red-700 dark:text-red-300 cursor-pointer"
-                        aria-label={`${t.common.delete} ${d.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    {isMaster && (() => {
+                      const delKey = `dispatch-${d.id}`;
+                      const confirming = confirmDeleteKey === delKey;
+                      return (
+                        <button
+                          type="button"
+                          disabled={busyId === d.id}
+                          onClick={() =>
+                            void runWithDeleteConfirm(delKey, () =>
+                              handleDeleteDispatch(d.id)
+                            )
+                          }
+                          className={`h-8 rounded-lg border flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer ${
+                            confirming
+                              ? 'px-2 border-red-600 bg-red-600 text-white'
+                              : 'w-8 border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                          }`}
+                          aria-label={`${t.common.delete} ${d.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          {confirming && <span>{t.admin.confirmDeleteTap}</span>}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}
@@ -2966,12 +3589,12 @@ export function AdminView({
                 ))}
               </select>
             )}
-            {error && (
+            {modalError && (
               <div
                 role="alert"
                 className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
               >
-                {error}
+                {modalError}
               </div>
             )}
             <button
@@ -3059,12 +3682,12 @@ export function AdminView({
               />
             </div>
 
-            {error && (
+            {modalError && (
               <div
                 role="alert"
                 className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
               >
-                {error}
+                {modalError}
               </div>
             )}
 
@@ -3292,12 +3915,12 @@ export function AdminView({
               </div>
             )}
 
-            {error && (
+            {modalError && (
               <div
                 role="alert"
                 className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
               >
-                {error}
+                {modalError}
               </div>
             )}
 
@@ -3504,12 +4127,12 @@ export function AdminView({
               </label>
             </div>
 
-            {error && (
+            {modalError && (
               <div
                 role="alert"
                 className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/60 px-3 py-2 text-xs font-medium text-red-800 dark:text-red-200"
               >
-                {error}
+                {modalError}
               </div>
             )}
 
@@ -3518,7 +4141,11 @@ export function AdminView({
               disabled={busyId === 'robot-save'}
               className="w-full h-11 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              {editingRobot ? t.admin.saveRobotBtn : t.admin.publishRobotBtn}
+              {busyId === 'robot-save'
+                ? t.admin.savingChanges
+                : editingRobot
+                  ? t.admin.saveRobotBtn
+                  : t.admin.publishRobotBtn}
             </button>
           </form>
         </div>

@@ -516,6 +516,11 @@ export interface TranslationDict {
     errIdPhotos: string;
     errSubmit: string;
     successMsg: string;
+    approvedLockedTitle: string;
+    approvedLockedDesc: string;
+    reviewedByLabel: string;
+    updateDocumentsBtn: string;
+    cancelUpdateBtn: string;
   };
   notifications: {
     headerTitle: string;
@@ -875,6 +880,21 @@ export interface TranslationDict {
     fbCloudSynced: string;
     fbCloudUpToDate: string;
     fbCloudRestored: string;
+    filterAll: string;
+    filterPending: string;
+    filterApproved: string;
+    filterDeclined: string;
+    filterRejected: string;
+    approving: string;
+    rejecting: string;
+    declining: string;
+    confirmDeleteTap: string;
+    kycApprovedStateTitle: string;
+    kycRejectedStateTitle: string;
+    kycChangeDecisionBtn: string;
+    kycCancelReReviewBtn: string;
+    txApprovedStateTitle: string;
+    txRejectedStateTitle: string;
   };
   news: {
     headerTitle: string;
@@ -891,6 +911,11 @@ export interface TranslationDict {
     androidTitle: string;
     iosSteps: string[];
     androidDesc: string;
+    iosSafariBlockedTitle: string;
+    iosIframeHint: string;
+    iosNonSafariHint: string;
+    copyUrlBtn: string;
+    urlCopied: string;
   };
   countryPicker: {
     selectCountryTitle: string;

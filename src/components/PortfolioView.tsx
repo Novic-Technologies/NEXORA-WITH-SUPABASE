@@ -32,6 +32,7 @@ import type {
   WalletTransaction,
 } from '../types.ts';
 import { LanguageSelector } from './LanguageSelector.tsx';
+import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { RobotImage } from './RobotImage.tsx';
 
 interface PortfolioViewProps {
@@ -141,6 +142,7 @@ export function PortfolioView({
           {t.portfolio.headerTitle}
         </h1>
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton variant="compact" />
           <LanguageSelector variant="compact" />
           <button
             type="button"

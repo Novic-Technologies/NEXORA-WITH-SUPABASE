@@ -957,6 +957,9 @@ export function createNexoraApp(realtime?: RealtimeHooks): Express {
   });
 
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     const origJson = res.json.bind(res);
     res.json = ((body: unknown) => {
       flushDatabaseWrites()
