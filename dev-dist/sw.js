@@ -67,7 +67,7 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-25613826'], (function (workbox) { 'use strict';
+define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
 
   self.skipWaiting();
   workbox.clientsClaim();
@@ -77,19 +77,25 @@ define(['./workbox-25613826'], (function (workbox) { 'use strict';
    * See https://goo.gl/S9QRab
    */
   workbox.precacheAndRoute([{
+    "url": "suppress-warnings.js",
+    "revision": "d41d8cd98f00b204e9800998ecf8427e"
+  }, {
     "url": "index.html",
-    "revision": "0.ohtt8fncq48"
+    "revision": "0.c4jkfh8adsg"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/],
     denylist: [/^\/api\//, /^\/ws/]
   }));
-  workbox.registerRoute(/\/fleet-units\/.*\.webp$/i, new workbox.CacheFirst({
-    "cacheName": "nexora-fleet-units-v1",
+  workbox.registerRoute(/^\/api\//i, new workbox.NetworkOnly(), 'GET');
+  workbox.registerRoute(/\/(?:fleet-units|src\/assets|assets\/aistudio)\/.+\.(?:png|jpe?g|webp|svg)$/i, new workbox.CacheFirst({
+    "cacheName": "nexora-media-assets-v1",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 400,
       maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
     })]
   }), 'GET');
 
